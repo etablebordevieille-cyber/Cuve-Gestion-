@@ -268,21 +268,22 @@
 
         <!-- ================= ONGLET 3 : INDEX CANADIENS (LACTANET) ================= -->
         <section id="view-indexes" class="hidden space-y-4">
-            <div class="bg-white rounded-2xl p-4 sm:p-5 shadow-sm border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div class="bg-white rounded-2xl p-4 sm:p-5 shadow-sm border border-slate-200 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
                 <div>
                     <h2 class="text-lg font-bold text-navy-900 flex items-center gap-2">
                         <i data-lucide="bar-chart-3" class="w-5 h-5 text-emerald-500"></i>
                         Index Canadiens (Lactanet)
                     </h2>
-                    <p class="text-xs sm:text-sm text-slate-500 mt-0.5">Consultez vos index hors-ligne ou ouvrez la recherche Lactanet en un clic.</p>
+                    <p class="text-xs sm:text-sm text-slate-500 mt-0.5">Consultez vos index hors-ligne, personnalisez vos critères ou ouvrez Lactanet en un clic.</p>
                 </div>
                 <div class="flex flex-wrap gap-2">
                     <select id="sort-indexes" onchange="renderIndexes()" class="px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm font-medium focus:ring-2 focus:ring-emerald-500 focus:outline-none">
-                        <option value="name">Trier par Nom</option>
-                        <option value="lpi">Trier par LPI (décroissant)</option>
-                        <option value="pros">Trier par Pro$ (décroissant)</option>
-                        <option value="conf">Trier par Conformation</option>
+                        <!-- Injecté dynamiquement par JS -->
                     </select>
+                    <button onclick="openIndexFieldsModal()" class="bg-navy-900 hover:bg-navy-800 text-white text-sm font-semibold px-4 py-2 rounded-xl flex items-center gap-1.5 shadow-sm transition">
+                        <i data-lucide="sliders-horizontal" class="w-4 h-4"></i>
+                        Critères d'index
+                    </button>
                     <button onclick="openBulkIndexModal()" class="bg-sky-600 hover:bg-sky-700 text-white text-sm font-semibold px-4 py-2 rounded-xl flex items-center gap-1.5 shadow-sm transition">
                         <i data-lucide="file-json" class="w-4 h-4"></i>
                         Import rapide (JSON)
@@ -380,7 +381,7 @@
                     <i data-lucide="shield-check" class="w-5 h-5 text-emerald-500"></i>
                     Sauvegarde 100 % locale & Exports
                 </h2>
-                <p class="text-xs sm:text-sm text-slate-500 mb-4">Toutes vos données (stock, historique, index canadiens et statuts de gestation) restent enregistrées sur cet appareil. Pensez à exporter une sauvegarde JSON régulièrement.</p>
+                <p class="text-xs sm:text-sm text-slate-500 mb-4">Toutes vos données (stock, historique, index canadiens, critères personnalisés et statuts de gestation) restent enregistrées sur cet appareil. Pensez à exporter une sauvegarde JSON régulièrement.</p>
                 
                 <div class="flex flex-wrap gap-2.5">
                     <button onclick="exportJSON()" class="bg-navy-900 hover:bg-navy-800 text-white text-sm font-semibold px-4 py-2.5 rounded-xl flex items-center gap-2 transition">
@@ -444,6 +445,17 @@
 
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div>
+                        <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Père</label>
+                        <input type="text" id="lot-sire" placeholder="Ex: CHIEF" class="w-full px-3.5 py-2.5 border border-slate-300 rounded-xl focus:ring-2 focus:ring-emerald-500 focus:outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 uppercase mb-1">GPM (Grand-père maternel)</label>
+                        <input type="text" id="lot-mgs" placeholder="Ex: GOLDWYN" class="w-full px-3.5 py-2.5 border border-slate-300 rounded-xl focus:ring-2 focus:ring-emerald-500 focus:outline-none">
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
                         <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Race</label>
                         <input type="text" id="lot-breed" placeholder="Ex: Prim'Holstein" class="w-full px-3.5 py-2.5 border border-slate-300 rounded-xl focus:ring-2 focus:ring-emerald-500 focus:outline-none">
                     </div>
@@ -500,7 +512,7 @@
         </div>
     </div>
 
-    <!-- ================= MODALE : EDITER LES INDEX CANADIENS D'UN TAUREAU ================= -->
+    <!-- ================= MODALE : EDITER LES INDEX CANADIENS D'UN TAUREAU (DYNAMIQUE) ================= -->
     <div id="modal-index" class="fixed inset-0 z-50 hidden bg-navy-950/60 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
         <div class="bg-white rounded-3xl shadow-2xl max-w-lg w-full overflow-hidden my-auto">
             <div class="bg-navy-900 text-white px-6 py-4 flex items-center justify-between">
@@ -515,70 +527,37 @@
             <form onsubmit="handleSaveIndex(event)" class="p-6 space-y-4 max-h-[80vh] overflow-y-auto">
                 <input type="hidden" id="idx-lot-id">
 
-                <div class="flex items-center justify-between bg-slate-50 p-3 rounded-xl border border-slate-200">
-                    <div>
-                        <p id="idx-bull-name" class="font-extrabold text-navy-900"></p>
-                        <p id="idx-bull-code" class="text-xs text-slate-500"></p>
+                <div class="flex items-center justify-between bg-slate-50 p-3 rounded-xl border border-slate-200 gap-2">
+                    <div class="min-w-0">
+                        <p id="idx-bull-name" class="font-extrabold text-navy-900 truncate"></p>
+                        <p id="idx-bull-code" class="text-xs text-slate-500 truncate"></p>
                     </div>
-                    <a id="idx-lactanet-link" href="#" target="_blank" rel="noopener noreferrer" class="bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold px-3 py-2 rounded-lg flex items-center gap-1.5 transition">
-                        <i data-lucide="external-link" class="w-3.5 h-3.5"></i>
-                        Lactanet
-                    </a>
-                </div>
-
-                <div class="grid grid-cols-2 sm:grid-cols-3 gap-3">
-                    <div>
-                        <label class="block text-xs font-bold text-slate-700 uppercase mb-1">LPI / IPV</label>
-                        <input type="text" id="idx-lpi" placeholder="Ex: +3420" class="w-full px-3 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-emerald-500 text-sm font-bold">
-                    </div>
-                    <div>
-                        <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Pro$ ($)</label>
-                        <input type="text" id="idx-pros" placeholder="Ex: +2150" class="w-full px-3 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-emerald-500 text-sm font-bold">
-                    </div>
-                    <div>
-                        <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Lait (kg)</label>
-                        <input type="text" id="idx-lait" placeholder="Ex: +1250" class="w-full px-3 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-emerald-500 text-sm">
-                    </div>
-                    <div>
-                        <label class="block text-xs font-bold text-slate-700 uppercase mb-1">TB (%)</label>
-                        <input type="text" id="idx-tb" placeholder="Ex: +0.25" class="w-full px-3 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-emerald-500 text-sm">
-                    </div>
-                    <div>
-                        <label class="block text-xs font-bold text-slate-700 uppercase mb-1">TP (%)</label>
-                        <input type="text" id="idx-tp" placeholder="Ex: +0.18" class="w-full px-3 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-emerald-500 text-sm">
-                    </div>
-                    <div>
-                        <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Conformation</label>
-                        <input type="text" id="idx-conf" placeholder="Ex: +10" class="w-full px-3 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-emerald-500 text-sm font-bold">
-                    </div>
-                    <div>
-                        <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Syst. Mammaire</label>
-                        <input type="text" id="idx-mam" placeholder="Ex: +9" class="w-full px-3 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-emerald-500 text-sm">
-                    </div>
-                    <div>
-                        <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Pieds & Membres</label>
-                        <input type="text" id="idx-pm" placeholder="Ex: +7" class="w-full px-3 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-emerald-500 text-sm">
-                    </div>
-                    <div>
-                        <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Cellules / SCS</label>
-                        <input type="text" id="idx-ccs" placeholder="Ex: 105" class="w-full px-3 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-emerald-500 text-sm">
+                    <div class="flex items-center gap-1.5 shrink-0">
+                        <button type="button" onclick="openIndexFieldsModal(true)" class="bg-slate-200 hover:bg-slate-300 text-slate-700 text-xs font-bold px-2.5 py-2 rounded-lg flex items-center gap-1 transition" title="Ajouter / supprimer des critères">
+                            <i data-lucide="sliders-horizontal" class="w-3.5 h-3.5"></i>
+                            Critères
+                        </button>
+                        <a id="idx-lactanet-link" href="#" target="_blank" rel="noopener noreferrer" class="bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold px-3 py-2 rounded-lg flex items-center gap-1.5 transition">
+                            <i data-lucide="external-link" class="w-3.5 h-3.5"></i>
+                            Lactanet
+                        </a>
                     </div>
                 </div>
 
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <div>
-                        <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Fertilité des filles</label>
-                        <input type="text" id="idx-fert" placeholder="Ex: 104" class="w-full px-3 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-emerald-500 text-sm">
-                    </div>
+                <!-- Champs d'index générés dynamiquement selon la configuration de l'utilisateur -->
+                <div id="idx-dynamic-fields" class="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                    <!-- Injecté par JS -->
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-slate-100">
                     <div>
                         <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Date évaluation</label>
                         <input type="text" id="idx-date" placeholder="Ex: Déc. 2026" class="w-full px-3 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-emerald-500 text-sm">
                     </div>
-                </div>
-
-                <div>
-                    <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Points forts / Notes génétiques</label>
-                    <input type="text" id="idx-note" placeholder="Ex: A2A2, BB, robot, facilité vêlage..." class="w-full px-3 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-emerald-500 text-sm">
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Points forts / Notes</label>
+                        <input type="text" id="idx-note" placeholder="Ex: A2A2, BB, robot..." class="w-full px-3 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-emerald-500 text-sm">
+                    </div>
                 </div>
 
                 <div class="flex justify-end space-x-3 pt-4 border-t border-slate-100">
@@ -586,6 +565,57 @@
                     <button type="submit" class="px-6 py-2.5 rounded-xl font-bold bg-emerald-500 hover:bg-emerald-600 text-white shadow-md">Enregistrer</button>
                 </div>
             </form>
+        </div>
+    </div>
+
+    <!-- ================= MODALE : GERER LES CRITERES D'INDEX ================= -->
+    <div id="modal-index-fields" class="fixed inset-0 z-50 hidden bg-navy-950/60 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
+        <div class="bg-white rounded-3xl shadow-2xl max-w-lg w-full overflow-hidden my-auto">
+            <div class="bg-navy-900 text-white px-6 py-4 flex items-center justify-between">
+                <h3 class="text-lg font-bold flex items-center gap-2">
+                    <i data-lucide="sliders-horizontal" class="w-5 h-5 text-emerald-400"></i>
+                    Personnaliser les critères d'index
+                </h3>
+                <button onclick="closeIndexFieldsModal()" class="text-slate-300 hover:text-white p-1">
+                    <i data-lucide="x" class="w-6 h-6"></i>
+                </button>
+            </div>
+            <div class="p-6 space-y-5 max-h-[80vh] overflow-y-auto">
+                <p class="text-xs sm:text-sm text-slate-500">
+                    Ajoutez les index qui vous intéressent (ex. <strong>Largeur poitrine</strong>), renommez-les ou supprimez ceux qui ne vous servent pas (ex. Pro$).
+                </p>
+
+                <!-- Ajouter un nouveau critère -->
+                <form onsubmit="handleAddIndexField(event)" class="bg-emerald-50/70 border border-emerald-200 rounded-2xl p-4 space-y-3">
+                    <p class="text-xs font-bold uppercase text-emerald-800 tracking-wider">Ajouter un nouveau critère</p>
+                    <div class="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
+                        <input type="text" id="new-field-label" required placeholder="Nom (ex: Largeur poitrine)" class="sm:col-span-6 px-3 py-2 bg-white border border-slate-300 rounded-xl text-sm focus:ring-2 focus:ring-emerald-500 focus:outline-none">
+                        <input type="text" id="new-field-short" placeholder="Abrégé (ex: Larg. P.)" class="sm:col-span-3 px-3 py-2 bg-white border border-slate-300 rounded-xl text-sm focus:ring-2 focus:ring-emerald-500 focus:outline-none">
+                        <input type="text" id="new-field-placeholder" placeholder="Ex: +4" class="sm:col-span-3 px-3 py-2 bg-white border border-slate-300 rounded-xl text-sm focus:ring-2 focus:ring-emerald-500 focus:outline-none">
+                    </div>
+                    <div class="flex justify-end">
+                        <button type="submit" class="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold px-4 py-2 rounded-xl flex items-center gap-1.5 shadow-sm transition">
+                            <i data-lucide="plus" class="w-4 h-4"></i>
+                            Ajouter ce critère
+                        </button>
+                    </div>
+                </form>
+
+                <!-- Liste des critères actifs -->
+                <div class="space-y-2">
+                    <div class="flex items-center justify-between px-1">
+                        <p class="text-xs font-bold uppercase text-slate-500 tracking-wider">Critères actifs (<span id="fields-count">0</span>)</p>
+                        <button type="button" onclick="resetDefaultIndexFields()" class="text-xs font-semibold text-slate-500 hover:text-emerald-600 hover:underline">Rétablir par défaut</button>
+                    </div>
+                    <div id="index-fields-manager-list" class="space-y-2">
+                        <!-- Injecté par JS -->
+                    </div>
+                </div>
+
+                <div class="flex justify-end pt-3 border-t border-slate-100">
+                    <button type="button" onclick="closeIndexFieldsModal()" class="px-6 py-2.5 rounded-xl font-bold bg-navy-900 hover:bg-navy-800 text-white shadow-md transition">Terminé</button>
+                </div>
+            </div>
         </div>
     </div>
 
@@ -603,7 +633,7 @@
             </div>
             <div class="p-6 space-y-4">
                 <p class="text-xs sm:text-sm text-slate-600">Collez ici le bloc JSON d'index préparé pour vos taureaux. La correspondance se fait automatiquement par le <strong>nom</strong> du taureau :</p>
-                <textarea id="bulk-index-textarea" rows="7" placeholder='[{"name":"RAPTURE","lpi":"+3420","pros":"+2150","lait":"+1250","tb":"+0.25","tp":"+0.18","conf":"+10","mam":"+9","pm":"+7","ccs":"105","fert":"104","evalDate":"Déc. 2026","note":"A2A2"}]' class="w-full p-3 border border-slate-300 rounded-xl font-mono text-xs focus:ring-2 focus:ring-sky-500 focus:outline-none"></textarea>
+                <textarea id="bulk-index-textarea" rows="7" placeholder='[{"name":"RAPTURE","lpi":"+3420","lait":"+1250","tb":"+0.25","tp":"+0.18","conf":"+10","mam":"+9","pm":"+7","ccs":"105","fert":"104","evalDate":"Déc. 2026","note":"A2A2"}]' class="w-full p-3 border border-slate-300 rounded-xl font-mono text-xs focus:ring-2 focus:ring-sky-500 focus:outline-none"></textarea>
                 <div class="flex justify-end space-x-3 pt-2">
                     <button type="button" onclick="closeModal('modal-bulk-index')" class="px-5 py-2.5 rounded-xl font-semibold text-slate-600 hover:bg-slate-100">Annuler</button>
                     <button onclick="handleBulkIndexImport()" class="px-6 py-2.5 rounded-xl font-bold bg-sky-600 hover:bg-sky-700 text-white shadow-md">Appliquer les index</button>
@@ -685,10 +715,26 @@
         // --- ETAT ET STOCKAGE LOCAL ---
         const STORAGE_KEY_LOTS = 'cuve_ia_lots_v1';
         const STORAGE_KEY_HISTORY = 'cuve_ia_history_v1';
+        const STORAGE_KEY_INDEX_FIELDS = 'cuve_ia_index_fields_v1';
 
         let lots = [];
         let history = [];
+        let indexFields = [];
         let selectedCanister = 1;
+        let returnToIndexModal = false;
+
+        // Critères d'index par défaut (personnalisables par l'utilisateur)
+        const DEFAULT_INDEX_FIELDS = [
+            { key: 'lpi', label: 'LPI / IPV', short: 'LPI', placeholder: 'Ex: +3420', highlight: 'emerald' },
+            { key: 'lait', label: 'Lait (kg)', short: 'Lait', placeholder: 'Ex: +1250', highlight: '' },
+            { key: 'tb', label: 'TB (%)', short: 'TB', placeholder: 'Ex: +0.25', highlight: '' },
+            { key: 'tp', label: 'TP (%)', short: 'TP', placeholder: 'Ex: +0.18', highlight: '' },
+            { key: 'conf', label: 'Conformation', short: 'Conf.', placeholder: 'Ex: +10', highlight: 'sky' },
+            { key: 'mam', label: 'Syst. Mammaire', short: 'Mam.', placeholder: 'Ex: +9', highlight: '' },
+            { key: 'pm', label: 'Pieds & Membres', short: 'P&M', placeholder: 'Ex: +7', highlight: '' },
+            { key: 'ccs', label: 'Cellules / SCS', short: 'CCS', placeholder: 'Ex: 105', highlight: '' },
+            { key: 'fert', label: 'Fertilité des filles', short: 'Fert.', placeholder: 'Ex: 104', highlight: '' }
+        ];
 
         // Données d'exemple réalistes préchargées au premier lancement
         const DEFAULT_LOTS = [
@@ -710,11 +756,11 @@
         function loadData() {
             const savedLots = localStorage.getItem(STORAGE_KEY_LOTS);
             const savedHistory = localStorage.getItem(STORAGE_KEY_HISTORY);
+            const savedFields = localStorage.getItem(STORAGE_KEY_INDEX_FIELDS);
 
             if (savedLots !== null) {
                 lots = JSON.parse(savedLots);
                 history = savedHistory ? JSON.parse(savedHistory) : [];
-                // Assurer la présence du champ status sur les anciennes sorties
                 history.forEach(h => {
                     if (h.action === 'OUT' && !h.status) h.status = 'pending';
                 });
@@ -723,18 +769,31 @@
                 history = JSON.parse(JSON.stringify(DEFAULT_HISTORY));
                 saveData();
             }
+
+            if (savedFields !== null) {
+                try {
+                    const parsed = JSON.parse(savedFields);
+                    indexFields = Array.isArray(parsed) && parsed.length > 0 ? parsed : JSON.parse(JSON.stringify(DEFAULT_INDEX_FIELDS));
+                } catch (e) {
+                    indexFields = JSON.parse(JSON.stringify(DEFAULT_INDEX_FIELDS));
+                }
+            } else {
+                indexFields = JSON.parse(JSON.stringify(DEFAULT_INDEX_FIELDS));
+                localStorage.setItem(STORAGE_KEY_INDEX_FIELDS, JSON.stringify(indexFields));
+            }
         }
 
         function saveData() {
             localStorage.setItem(STORAGE_KEY_LOTS, JSON.stringify(lots));
             localStorage.setItem(STORAGE_KEY_HISTORY, JSON.stringify(history));
+            localStorage.setItem(STORAGE_KEY_INDEX_FIELDS, JSON.stringify(indexFields));
             updateKPIs();
         }
 
-        // Lien direct recherche Lactanet (Google souple sans erreur d'URL)
+        // Lien direct recherche Google (uniquement nom du taureau et code/numéro)
         function getLactanetURL(lot) {
             const q = (lot.code && lot.code.trim()) ? `${lot.name} ${lot.code}` : lot.name;
-            return `https://www.google.com/search?q=${encodeURIComponent(q + ' lactanet')}`;
+            return `https://www.google.com/search?q=${encodeURIComponent(q)}`;
         }
 
         // --- INITIALISATION ---
@@ -749,6 +808,7 @@
             renderTankCircle();
             renderCanisterContents(selectedCanister);
             renderStock();
+            renderSortIndexesSelect();
             renderIndexes();
             renderStats();
             renderHistory();
@@ -900,7 +960,8 @@
         function createLotCardHTML(lot, showCanisterBadge = false) {
             const isLow = lot.qty > 0 && lot.qty <= 2;
             const isEmpty = lot.qty === 0;
-            const lpi = lot.indexes && lot.indexes.lpi ? lot.indexes.lpi : '';
+            const firstField = indexFields[0];
+            const badgeVal = firstField && lot.indexes && lot.indexes[firstField.key] ? `${firstField.short || firstField.label} ${lot.indexes[firstField.key]}` : '';
             return `
                 <div class="bg-slate-50/80 hover:bg-white rounded-2xl p-3 sm:p-4 border ${isLow ? 'border-amber-300 bg-amber-50/30' : 'border-slate-200'} shadow-sm transition flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <!-- Infos Taureau -->
@@ -909,15 +970,16 @@
                             ${showCanisterBadge ? `<span class="bg-navy-900 text-white text-xs font-bold px-2 py-0.5 rounded-lg">C${lot.canister}</span>` : ''}
                             <h4 class="font-extrabold text-navy-900 text-base truncate">${lot.name}</h4>
                             <span class="text-[11px] font-bold px-2 py-0.5 rounded-full border ${getTypeBadge(lot.type)}">${lot.type}</span>
-                            ${lpi ? `<span class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200">LPI ${lpi}</span>` : ''}
+                            ${badgeVal ? `<span class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200">${escapeHtml(badgeVal)}</span>` : ''}
                             ${isLow ? `<span class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-700 border border-amber-300 flex items-center gap-1"><i data-lucide="alert-triangle" class="w-3 h-3"></i> Stock bas</span>` : ''}
                             ${isEmpty ? `<span class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-red-100 text-red-700 border border-red-200">Épuisé</span>` : ''}
                         </div>
                         <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500 mt-1">
-                            ${lot.breed ? `<span class="font-medium text-slate-700">${lot.breed}</span>` : ''}
-                            ${lot.code ? `<span>${lot.code}</span>` : ''}
-                            ${showCanisterBadge ? `<span class="text-slate-600">• ${lot.gobet}</span>` : ''}
-                            ${lot.notes ? `<span class="italic text-slate-500">• ${lot.notes}</span>` : ''}
+                            ${lot.breed ? `<span class="font-medium text-slate-700">${escapeHtml(lot.breed)}</span>` : ''}
+                            ${(lot.sire || lot.mgs) ? `<span class="font-semibold text-navy-800">${escapeHtml(lot.sire || '?')} × ${escapeHtml(lot.mgs || '?')}</span>` : ''}
+                            ${lot.code ? `<span>${escapeHtml(lot.code)}</span>` : ''}
+                            ${showCanisterBadge ? `<span class="text-slate-600">• ${escapeHtml(lot.gobet)}</span>` : ''}
+                            ${lot.notes ? `<span class="italic text-slate-500">• ${escapeHtml(lot.notes)}</span>` : ''}
                         </div>
                     </div>
 
@@ -963,6 +1025,8 @@
             const filtered = lots.filter(l => {
                 const matchSearch = l.name.toLowerCase().includes(search) ||
                                     (l.code || '').toLowerCase().includes(search) ||
+                                    (l.sire || '').toLowerCase().includes(search) ||
+                                    (l.mgs || '').toLowerCase().includes(search) ||
                                     (l.notes || '').toLowerCase().includes(search) ||
                                     (l.gobet || '').toLowerCase().includes(search);
                 const matchCanister = canister === 'all' || String(l.canister) === canister;
@@ -995,11 +1059,22 @@
             renderStock();
         }
 
-        // --- VUE 3 : INDEX CANADIENS (LACTANET) ---
+        // --- VUE 3 : INDEX CANADIENS (CRITÈRES PERSONNALISABLES) ---
         function parseNum(val) {
             if (!val) return -999999;
-            const n = parseFloat(String(val).replace(/[^\d.-]/g, ''));
+            const n = parseFloat(String(val).replace(',', '.').replace(/[^\d.-]/g, ''));
             return isNaN(n) ? -999999 : n;
+        }
+
+        function renderSortIndexesSelect() {
+            const select = document.getElementById('sort-indexes');
+            if (!select) return;
+            const prev = select.value || 'name';
+            select.innerHTML = `<option value="name">Trier par Nom</option>` +
+                indexFields.map(f => `<option value="${escapeAttr(f.key)}">Trier par ${escapeHtml(f.short || f.label)} (décr.)</option>`).join('');
+            if ([...select.options].some(o => o.value === prev)) {
+                select.value = prev;
+            }
         }
 
         function renderIndexes() {
@@ -1008,12 +1083,10 @@
 
             const sortBy = document.getElementById('sort-indexes')?.value || 'name';
             const sorted = [...lots].sort((a, b) => {
+                if (sortBy === 'name') return a.name.localeCompare(b.name);
                 const ia = a.indexes || {};
                 const ib = b.indexes || {};
-                if (sortBy === 'lpi') return parseNum(ib.lpi) - parseNum(ia.lpi);
-                if (sortBy === 'pros') return parseNum(ib.pros) - parseNum(ia.pros);
-                if (sortBy === 'conf') return parseNum(ib.conf) - parseNum(ia.conf);
-                return a.name.localeCompare(b.name);
+                return parseNum(ib[sortBy]) - parseNum(ia[sortBy]);
             });
 
             if (sorted.length === 0) {
@@ -1023,17 +1096,20 @@
 
             container.innerHTML = sorted.map(lot => {
                 const idx = lot.indexes || {};
-                const hasData = idx.lpi || idx.pros || idx.lait || idx.conf;
+                const filledFields = indexFields.filter(f => idx[f.key] !== undefined && String(idx[f.key]).trim() !== '');
+                const topFields = filledFields.slice(0, 5);
+                const moreFields = filledFields.slice(5);
+
                 return `
                     <div class="bg-white rounded-2xl p-4 sm:p-5 shadow-sm border border-slate-200 flex flex-col justify-between gap-3">
                         <div class="flex items-start justify-between gap-2">
                             <div>
                                 <div class="flex items-center gap-2 flex-wrap">
                                     <span class="bg-navy-900 text-white text-xs font-bold px-2 py-0.5 rounded-lg">C${lot.canister}</span>
-                                    <h3 class="font-extrabold text-navy-900 text-base">${lot.name}</h3>
+                                    <h3 class="font-extrabold text-navy-900 text-base">${escapeHtml(lot.name)}</h3>
                                     <span class="text-xs font-medium text-slate-500">(${lot.qty} d.)</span>
                                 </div>
-                                <p class="text-xs text-slate-500 mt-0.5">${lot.breed || ''} ${lot.code ? '• ' + lot.code : ''} ${idx.evalDate ? '• Éval. ' + idx.evalDate : ''}</p>
+                                <p class="text-xs text-slate-500 mt-0.5">${escapeHtml(lot.breed || '')} ${(lot.sire || lot.mgs) ? '• <strong>' + escapeHtml(lot.sire || '?') + ' × ' + escapeHtml(lot.mgs || '?') + '</strong>' : ''} ${lot.code ? '• ' + escapeHtml(lot.code) : ''} ${idx.evalDate ? '• Éval. ' + escapeHtml(idx.evalDate) : ''}</p>
                             </div>
                             <div class="flex items-center gap-1.5 shrink-0">
                                 <a href="${getLactanetURL(lot)}" target="_blank" rel="noopener noreferrer" class="bg-sky-50 hover:bg-sky-100 text-sky-700 border border-sky-200 text-xs font-bold px-2.5 py-1.5 rounded-lg flex items-center gap-1 transition" title="Ouvrir sur Lactanet">
@@ -1047,21 +1123,19 @@
                             </div>
                         </div>
 
-                        ${hasData ? `
+                        ${filledFields.length > 0 ? `
                             <div class="grid grid-cols-3 sm:grid-cols-5 gap-2 text-center bg-slate-50 p-2.5 rounded-xl border border-slate-100 text-xs">
-                                <div><span class="block text-[10px] text-slate-500 font-semibold">LPI</span><span class="font-extrabold text-emerald-700">${idx.lpi || '—'}</span></div>
-                                <div><span class="block text-[10px] text-slate-500 font-semibold">Pro$</span><span class="font-extrabold text-navy-900">${idx.pros || '—'}</span></div>
-                                <div><span class="block text-[10px] text-slate-500 font-semibold">Lait</span><span class="font-bold text-slate-800">${idx.lait || '—'}</span></div>
-                                <div><span class="block text-[10px] text-slate-500 font-semibold">TB / TP</span><span class="font-bold text-slate-800">${idx.tb || '—'} / ${idx.tp || '—'}</span></div>
-                                <div><span class="block text-[10px] text-slate-500 font-semibold">Conf.</span><span class="font-extrabold text-sky-700">${idx.conf || '—'}</span></div>
+                                ${topFields.map(f => {
+                                    const valColor = f.highlight === 'emerald' ? 'text-emerald-700 font-extrabold' : (f.highlight === 'sky' ? 'text-sky-700 font-extrabold' : 'text-navy-900 font-bold');
+                                    return `<div><span class="block text-[10px] text-slate-500 font-semibold truncate" title="${escapeAttr(f.label)}">${escapeHtml(f.short || f.label)}</span><span class="${valColor}">${escapeHtml(idx[f.key])}</span></div>`;
+                                }).join('')}
                             </div>
-                            <div class="flex flex-wrap gap-x-3 gap-y-1 text-xs text-slate-600 px-1">
-                                ${idx.mam ? `<span><strong>Mam.</strong> ${idx.mam}</span>` : ''}
-                                ${idx.pm ? `<span><strong>P&M</strong> ${idx.pm}</span>` : ''}
-                                ${idx.ccs ? `<span><strong>CCS</strong> ${idx.ccs}</span>` : ''}
-                                ${idx.fert ? `<span><strong>Fert.</strong> ${idx.fert}</span>` : ''}
-                                ${idx.note ? `<span class="italic text-slate-500">• ${idx.note}</span>` : ''}
-                            </div>
+                            ${(moreFields.length > 0 || idx.note) ? `
+                                <div class="flex flex-wrap gap-x-3 gap-y-1 text-xs text-slate-600 px-1">
+                                    ${moreFields.map(f => `<span><strong>${escapeHtml(f.short || f.label)}</strong> ${escapeHtml(idx[f.key])}</span>`).join('')}
+                                    ${idx.note ? `<span class="italic text-slate-500">• ${escapeHtml(idx.note)}</span>` : ''}
+                                </div>
+                            ` : ''}
                         ` : `
                             <p class="text-xs text-slate-400 italic bg-slate-50 rounded-xl p-3 text-center">Aucun index enregistré pour ce taureau. Cliquez sur « Lactanet » ou « Éditer ».</p>
                         `}
@@ -1072,6 +1146,17 @@
             lucide.createIcons();
         }
 
+        function renderIndexModalFields(lot) {
+            const container = document.getElementById('idx-dynamic-fields');
+            const idx = (lot && lot.indexes) || {};
+            container.innerHTML = indexFields.map(f => `
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 uppercase mb-1 truncate" title="${escapeAttr(f.label)}">${escapeHtml(f.label)}</label>
+                    <input type="text" data-index-key="${escapeAttr(f.key)}" value="${escapeAttr(idx[f.key] || '')}" placeholder="${escapeAttr(f.placeholder || '')}" class="idx-field-input w-full px-3 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-emerald-500 text-sm ${f.highlight ? 'font-bold' : ''}">
+                </div>
+            `).join('');
+        }
+
         function openIndexModal(lotId) {
             const lot = lots.find(l => l.id === lotId);
             if (!lot) return;
@@ -1080,19 +1165,11 @@
             document.getElementById('idx-bull-name').textContent = lot.name;
             document.getElementById('idx-bull-code').textContent = `${lot.breed || ''} ${lot.code ? '• ' + lot.code : ''}`;
             document.getElementById('idx-lactanet-link').href = getLactanetURL(lot);
-            document.getElementById('idx-lpi').value = idx.lpi || '';
-            document.getElementById('idx-pros').value = idx.pros || '';
-            document.getElementById('idx-lait').value = idx.lait || '';
-            document.getElementById('idx-tb').value = idx.tb || '';
-            document.getElementById('idx-tp').value = idx.tp || '';
-            document.getElementById('idx-conf').value = idx.conf || '';
-            document.getElementById('idx-mam').value = idx.mam || '';
-            document.getElementById('idx-pm').value = idx.pm || '';
-            document.getElementById('idx-ccs').value = idx.ccs || '';
-            document.getElementById('idx-fert').value = idx.fert || '';
+            renderIndexModalFields(lot);
             document.getElementById('idx-date').value = idx.evalDate || '';
             document.getElementById('idx-note').value = idx.note || '';
             document.getElementById('modal-index').classList.remove('hidden');
+            lucide.createIcons();
         }
 
         function handleSaveIndex(e) {
@@ -1101,25 +1178,142 @@
             const lot = lots.find(l => l.id === lotId);
             if (!lot) return;
 
-            lot.indexes = {
-                lpi: document.getElementById('idx-lpi').value.trim(),
-                pros: document.getElementById('idx-pros').value.trim(),
-                lait: document.getElementById('idx-lait').value.trim(),
-                tb: document.getElementById('idx-tb').value.trim(),
-                tp: document.getElementById('idx-tp').value.trim(),
-                conf: document.getElementById('idx-conf').value.trim(),
-                mam: document.getElementById('idx-mam').value.trim(),
-                pm: document.getElementById('idx-pm').value.trim(),
-                ccs: document.getElementById('idx-ccs').value.trim(),
-                fert: document.getElementById('idx-fert').value.trim(),
-                evalDate: document.getElementById('idx-date').value.trim(),
-                note: document.getElementById('idx-note').value.trim()
-            };
+            const newIndexes = { ...(lot.indexes || {}) };
+            document.querySelectorAll('#idx-dynamic-fields .idx-field-input').forEach(input => {
+                const key = input.getAttribute('data-index-key');
+                newIndexes[key] = input.value.trim();
+            });
+            newIndexes.evalDate = document.getElementById('idx-date').value.trim();
+            newIndexes.note = document.getElementById('idx-note').value.trim();
+            lot.indexes = newIndexes;
 
             closeModal('modal-index');
             saveData();
             renderAll();
             showToast(`Index enregistrés pour ${lot.name}`);
+        }
+
+        // --- GESTION DES CRITÈRES D'INDEX PERSONNALISÉS ---
+        function openIndexFieldsModal(fromEditModal = false) {
+            returnToIndexModal = fromEditModal;
+            renderIndexFieldsManager();
+            document.getElementById('modal-index-fields').classList.remove('hidden');
+            lucide.createIcons();
+        }
+
+        function closeIndexFieldsModal() {
+            closeModal('modal-index-fields');
+            saveData();
+            renderAll();
+            if (returnToIndexModal) {
+                const lotId = document.getElementById('idx-lot-id').value;
+                const lot = lots.find(l => l.id === lotId);
+                if (lot) {
+                    renderIndexModalFields(lot);
+                }
+                returnToIndexModal = false;
+            }
+        }
+
+        function renderIndexFieldsManager() {
+            const container = document.getElementById('index-fields-manager-list');
+            document.getElementById('fields-count').textContent = indexFields.length;
+
+            if (indexFields.length === 0) {
+                container.innerHTML = `<p class="text-xs text-slate-400 italic text-center py-4">Aucun critère défini.</p>`;
+                return;
+            }
+
+            container.innerHTML = indexFields.map((f, i) => `
+                <div class="flex items-center gap-2 bg-slate-50 border border-slate-200 rounded-xl p-2.5">
+                    <div class="flex flex-col gap-0.5 shrink-0">
+                        <button type="button" onclick="moveIndexField(${i}, -1)" ${i === 0 ? 'disabled' : ''} class="text-slate-400 hover:text-navy-900 disabled:opacity-20 leading-none p-0.5" title="Monter">
+                            <i data-lucide="chevron-up" class="w-4 h-4"></i>
+                        </button>
+                        <button type="button" onclick="moveIndexField(${i}, 1)" ${i === indexFields.length - 1 ? 'disabled' : ''} class="text-slate-400 hover:text-navy-900 disabled:opacity-20 leading-none p-0.5" title="Descendre">
+                            <i data-lucide="chevron-down" class="w-4 h-4"></i>
+                        </button>
+                    </div>
+                    <div class="flex-1 grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        <input type="text" value="${escapeAttr(f.label)}" onchange="renameIndexField(${i}, 'label', this.value)" class="px-2.5 py-1.5 bg-white border border-slate-200 rounded-lg text-xs font-bold text-navy-900 focus:ring-2 focus:ring-emerald-500 focus:outline-none" title="Nom complet du critère">
+                        <input type="text" value="${escapeAttr(f.short || '')}" onchange="renameIndexField(${i}, 'short', this.value)" placeholder="Abrégé carte" class="px-2.5 py-1.5 bg-white border border-slate-200 rounded-lg text-xs text-slate-600 focus:ring-2 focus:ring-emerald-500 focus:outline-none" title="Nom court affiché sur la carte">
+                    </div>
+                    <button type="button" onclick="deleteIndexField(${i})" class="w-8 h-8 rounded-lg bg-red-50 hover:bg-red-100 text-red-600 border border-red-200 flex items-center justify-center shrink-0 transition" title="Supprimer ce critère">
+                        <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                    </button>
+                </div>
+            `).join('');
+
+            lucide.createIcons();
+        }
+
+        function slugifyKey(label) {
+            return label
+                .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+                .toLowerCase()
+                .replace(/[^a-z0-9]+/g, '_')
+                .replace(/^_+|_+$/g, '') || ('critere_' + Date.now());
+        }
+
+        function handleAddIndexField(e) {
+            e.preventDefault();
+            const label = document.getElementById('new-field-label').value.trim();
+            const short = document.getElementById('new-field-short').value.trim() || label;
+            const placeholder = document.getElementById('new-field-placeholder').value.trim();
+            if (!label) return;
+
+            let key = slugifyKey(label);
+            if (indexFields.some(f => f.key === key)) {
+                key = `${key}_${Date.now().toString(36).slice(-3)}`;
+            }
+
+            indexFields.push({ key, label, short, placeholder, highlight: '' });
+            document.getElementById('new-field-label').value = '';
+            document.getElementById('new-field-short').value = '';
+            document.getElementById('new-field-placeholder').value = '';
+
+            saveData();
+            renderIndexFieldsManager();
+            showToast(`Critère « ${label} » ajouté`);
+        }
+
+        function renameIndexField(idx, prop, value) {
+            const v = value.trim();
+            if (!v || !indexFields[idx]) return;
+            indexFields[idx][prop] = v;
+            saveData();
+        }
+
+        function moveIndexField(idx, dir) {
+            const target = idx + dir;
+            if (target < 0 || target >= indexFields.length) return;
+            const tmp = indexFields[idx];
+            indexFields[idx] = indexFields[target];
+            indexFields[target] = tmp;
+            saveData();
+            renderIndexFieldsManager();
+        }
+
+        function deleteIndexField(idx) {
+            const field = indexFields[idx];
+            if (!field) return;
+            indexFields.splice(idx, 1);
+            saveData();
+            renderIndexFieldsManager();
+            showToast(`Critère « ${field.label} » retiré`);
+        }
+
+        function resetDefaultIndexFields() {
+            openConfirm(
+                'Rétablir les critères par défaut ?',
+                'Votre liste de critères reviendra à la configuration de base (LPI, Lait, TB, TP, Conformation, Mam., P&M, CCS, Fert.).',
+                () => {
+                    indexFields = JSON.parse(JSON.stringify(DEFAULT_INDEX_FIELDS));
+                    saveData();
+                    renderIndexFieldsManager();
+                    showToast('Critères par défaut rétablis');
+                }
+            );
         }
 
         function openBulkIndexModal() {
@@ -1159,16 +1353,13 @@
         // --- VUE 4 : STATISTIQUES & GESTION AUTOMATIQUE DES IA MULTIPLES ---
         function normalizeCowKey(cowStr) {
             if (!cowStr) return '';
-            // Garde la partie principale (N° ou nom) en minuscules sans espaces superflus
             return String(cowStr).trim().toLowerCase().replace(/\s+/g, ' ');
         }
 
         function normalizeDateToISO(dateStr) {
             if (!dateStr) return '';
             const s = String(dateStr).trim();
-            // Déjà YYYY-MM-DD
             if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
-            // DD/MM/YYYY ou DD-MM-YYYY
             const m = s.match(/^(\d{1,2})[\/\-\.](\d{1,2})[\/\-\.](\d{2,4})$/);
             if (m) {
                 const day = m[1].padStart(2, '0');
@@ -1180,7 +1371,6 @@
             return s;
         }
 
-        // Changer le statut d'une IA avec cascade automatique si Geste (+)
         function setIAStatus(historyId, newStatus) {
             const target = history.find(h => h.id === historyId);
             if (!target || target.action !== 'OUT') return;
@@ -1190,7 +1380,7 @@
 
             if (newStatus === 'pos' && target.cow && target.cow.trim() !== '') {
                 const cowKey = normalizeCowKey(target.cow);
-                const cowNum = cowKey.split(/[\s\-]/)[0]; // Premier mot/numéro (ex: "4829")
+                const cowNum = cowKey.split(/[\s\-]/)[0];
                 history.forEach(h => {
                     if (h.id !== target.id && h.action === 'OUT' && h.cow && h.cow.trim() !== '') {
                         const hKey = normalizeCowKey(h.cow);
@@ -1213,7 +1403,6 @@
             }
         }
 
-        // Import CSV Diagnostic Gestation (ReproPro)
         function importGestationCSV(event) {
             const file = event.target.files[0];
             if (!file) return;
@@ -1228,11 +1417,9 @@
                         return;
                     }
 
-                    // Détection du séparateur (; ou , ou tabulation)
                     const firstLine = lines[0];
                     const sep = firstLine.includes(';') ? ';' : (firstLine.includes('\t') ? '\t' : ',');
 
-                    // Vérifier si la première ligne est un en-tête
                     const firstCols = firstLine.split(sep).map(c => c.replace(/^"|"$/g, '').trim().toLowerCase());
                     let startIdx = 0;
                     let colCow = 0, colDate = 1, colRes = 2;
@@ -1275,7 +1462,6 @@
 
                         if (!cowKey || !isoDate || !status) continue;
 
-                        // Trouver la sortie IA correspondante (même vache + même date)
                         const match = history.find(h => {
                             if (h.action !== 'OUT' || !h.cow) return false;
                             const hKey = normalizeCowKey(h.cow);
@@ -1288,7 +1474,6 @@
                             match.status = status;
                             matchedCount++;
 
-                            // Cascade automatique si Geste (+)
                             if (status === 'pos') {
                                 history.forEach(h => {
                                     if (h.id !== match.id && h.action === 'OUT' && h.cow) {
@@ -1336,7 +1521,6 @@
             const tbody = document.getElementById('stats-table-body');
             if (!tbody) return;
 
-            // Ne compter que les vraies sorties IA (avec une vache ou non-ajustements si on veut, ici toutes les OUT hors suppressions)
             const iaMoves = history.filter(h => h.action === 'OUT' && h.note !== 'Taureau supprimé du stock');
 
             let totalIA = 0, totalPos = 0, totalNeg = 0, totalPending = 0;
@@ -1377,7 +1561,7 @@
                 const rateClass = rate === null ? 'text-slate-400' : (rate >= 50 ? 'text-emerald-600' : (rate >= 35 ? 'text-amber-600' : 'text-red-600'));
                 return `
                     <tr class="hover:bg-slate-50 transition">
-                        <td class="px-4 py-3 font-extrabold text-navy-900">${b.name}</td>
+                        <td class="px-4 py-3 font-extrabold text-navy-900">${escapeHtml(b.name)}</td>
                         <td class="px-4 py-3 text-center font-semibold">${b.total}</td>
                         <td class="px-4 py-3 text-center font-bold text-emerald-600">${b.pos}</td>
                         <td class="px-4 py-3 text-center font-semibold text-red-500">${b.neg}</td>
@@ -1420,13 +1604,13 @@
                             </div>
                             <div>
                                 <p class="text-sm font-bold text-navy-900">
-                                    ${isIn ? 'Entrée' : 'Sortie'} : <span class="${isIn ? 'text-emerald-600' : 'text-amber-600'}">${isIn ? '+' : '-'}${h.qty}</span> • ${h.bullName}
+                                    ${isIn ? 'Entrée' : 'Sortie'} : <span class="${isIn ? 'text-emerald-600' : 'text-amber-600'}">${isIn ? '+' : '-'}${h.qty}</span> • ${escapeHtml(h.bullName)}
                                     <span class="text-xs font-normal text-slate-500 ml-1">(C${h.canister})</span>
                                 </p>
                                 <div class="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-500 mt-0.5">
                                     <span class="font-medium">${formatDateFR(h.date)}</span>
-                                    ${h.cow ? `<span class="bg-slate-100 text-slate-700 font-semibold px-1.5 py-0.5 rounded">Vache : ${h.cow}</span>` : ''}
-                                    ${h.note ? `<span class="italic">${h.note}</span>` : ''}
+                                    ${h.cow ? `<span class="bg-slate-100 text-slate-700 font-semibold px-1.5 py-0.5 rounded">Vache : ${escapeHtml(h.cow)}</span>` : ''}
+                                    ${h.note ? `<span class="italic">${escapeHtml(h.note)}</span>` : ''}
                                 </div>
                             </div>
                         </div>
@@ -1537,6 +1721,8 @@
             document.getElementById('lot-id').value = lot.id;
             document.getElementById('lot-name').value = lot.name;
             document.getElementById('lot-code').value = lot.code || '';
+            document.getElementById('lot-sire').value = lot.sire || '';
+            document.getElementById('lot-mgs').value = lot.mgs || '';
             document.getElementById('lot-breed').value = lot.breed || '';
             document.getElementById('lot-type').value = lot.type;
             document.getElementById('lot-canister').value = lot.canister;
@@ -1553,6 +1739,8 @@
             const data = {
                 name: document.getElementById('lot-name').value.trim().toUpperCase(),
                 code: document.getElementById('lot-code').value.trim(),
+                sire: document.getElementById('lot-sire').value.trim().toUpperCase(),
+                mgs: document.getElementById('lot-mgs').value.trim().toUpperCase(),
                 breed: document.getElementById('lot-breed').value.trim(),
                 type: document.getElementById('lot-type').value,
                 canister: Number(document.getElementById('lot-canister').value),
@@ -1623,7 +1811,7 @@
 
         // --- SAUVEGARDES JSON / CSV ---
         function exportJSON() {
-            const payload = { app: 'CuveIA-6Canisters', exportedAt: new Date().toISOString(), lots, history };
+            const payload = { app: 'CuveIA-6Canisters', exportedAt: new Date().toISOString(), lots, history, indexFields };
             const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
             const url = URL.createObjectURL(blob);
             const a = document.createElement('a');
@@ -1647,6 +1835,9 @@
                         history.forEach(h => {
                             if (h.action === 'OUT' && !h.status) h.status = 'pending';
                         });
+                        if (Array.isArray(data.indexFields) && data.indexFields.length > 0) {
+                            indexFields = data.indexFields;
+                        }
                         saveData();
                         renderAll();
                         showToast('Sauvegarde importée avec succès !');
@@ -1662,16 +1853,23 @@
         }
 
         function exportCSV() {
-            const headers = ['Canister', 'Gobet', 'Taureau', 'Code', 'Race', 'Type', 'Quantité', 'Date Entrée', 'LPI', 'Pro$', 'Lait', 'TB', 'TP', 'Conf', 'Mam', 'PM', 'Notes'];
+            const baseHeaders = ['Canister', 'Gobet', 'Taureau', 'Code', 'Père', 'GPM', 'Race', 'Type', 'Quantité', 'Date Entrée'];
+            const idxHeaders = indexFields.map(f => f.label);
+            const headers = [...baseHeaders, ...idxHeaders, 'Date Eval', 'Notes Index', 'Notes'];
+
             const rows = lots.map(l => {
                 const idx = l.indexes || {};
-                return [
+                const baseVals = [
                     `C${l.canister}`, `"${(l.gobet || '').replace(/"/g, '""')}"`, `"${l.name}"`,
-                    `"${l.code || ''}"`, `"${l.breed || ''}"`, `"${l.type}"`, l.qty, l.date || '',
-                    `"${idx.lpi || ''}"`, `"${idx.pros || ''}"`, `"${idx.lait || ''}"`, `"${idx.tb || ''}"`,
-                    `"${idx.tp || ''}"`, `"${idx.conf || ''}"`, `"${idx.mam || ''}"`, `"${idx.pm || ''}"`,
+                    `"${l.code || ''}"`, `"${(l.sire || '').replace(/"/g, '""')}"`, `"${(l.mgs || '').replace(/"/g, '""')}"`, `"${l.breed || ''}"`, `"${l.type}"`, l.qty, l.date || ''
+                ];
+                const idxVals = indexFields.map(f => `"${String(idx[f.key] || '').replace(/"/g, '""')}"`);
+                const tailVals = [
+                    `"${String(idx.evalDate || '').replace(/"/g, '""')}"`,
+                    `"${String(idx.note || '').replace(/"/g, '""')}"`,
                     `"${(l.notes || '').replace(/"/g, '""')}"`
-                ].join(';');
+                ];
+                return [...baseVals, ...idxVals, ...tailVals].join(';');
             });
 
             const csvContent = '\uFEFF' + [headers.join(';'), ...rows].join('\n');
@@ -1699,7 +1897,7 @@
             );
         }
 
-        // --- UTILITAIRES MODALES & TOAST ---
+        // --- UTILITAIRES MODALES, SECURITE HTML & TOAST ---
         function closeModal(id) {
             document.getElementById(id).classList.add('hidden');
         }
@@ -1713,6 +1911,21 @@
                 closeModal('modal-confirm');
             };
             document.getElementById('modal-confirm').classList.remove('hidden');
+        }
+
+        function escapeHtml(str) {
+            return String(str)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;');
+        }
+
+        function escapeAttr(str) {
+            return String(str)
+                .replace(/&/g, '&amp;')
+                .replace(/"/g, '&quot;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;');
         }
 
         let toastTimer;
