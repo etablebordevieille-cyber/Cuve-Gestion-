@@ -100,6 +100,10 @@
                     <i data-lucide="bar-chart-3" class="w-4 h-4"></i>
                     <span>Index Canadiens</span>
                 </button>
+                <button onclick="switchTab('stats')" id="tab-stats" class="tab-btn flex-1 sm:flex-none flex items-center justify-center space-x-2 px-4 py-3 text-sm font-medium border-b-2 border-transparent text-slate-300 hover:text-white whitespace-nowrap transition">
+                    <i data-lucide="trending-up" class="w-4 h-4"></i>
+                    <span>Statistiques</span>
+                </button>
                 <button onclick="switchTab('history')" id="tab-history" class="tab-btn flex-1 sm:flex-none flex items-center justify-center space-x-2 px-4 py-3 text-sm font-medium border-b-2 border-transparent text-slate-300 hover:text-white whitespace-nowrap transition">
                     <i data-lucide="history" class="w-4 h-4"></i>
                     <span>Historique</span>
@@ -292,7 +296,83 @@
             </div>
         </section>
 
-        <!-- ================= ONGLET 4 : HISTORIQUE & SAUVEGARDE ================= -->
+        <!-- ================= ONGLET 4 : STATISTIQUES & IMPORT CSV REPROPRO ================= -->
+        <section id="view-stats" class="hidden space-y-5">
+            <!-- Bandeau Import CSV Diagnostic Gestation (ReproPro) -->
+            <div class="bg-white rounded-2xl p-5 shadow-sm border border-slate-200">
+                <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
+                    <div>
+                        <h2 class="text-lg font-bold text-navy-900 flex items-center gap-2">
+                            <i data-lucide="trending-up" class="w-5 h-5 text-emerald-500"></i>
+                            Taux de réussite & Diagnostic Gestation
+                        </h2>
+                        <p class="text-xs sm:text-sm text-slate-500 mt-0.5">
+                            Importez le fichier CSV généré par <strong>ReproPro</strong> (<code class="bg-slate-100 px-1.5 py-0.5 rounded text-slate-700">Vache;Date IA;Résultat</code>).
+                            Valider une IA comme <strong>Geste (+)</strong> passe automatiquement les IA antérieures de cette vache en <strong>Vide (-)</strong>.
+                        </p>
+                    </div>
+                    <div class="flex flex-wrap gap-2 shrink-0">
+                        <label class="bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold px-4 py-2.5 rounded-xl flex items-center gap-2 cursor-pointer shadow-md transition">
+                            <i data-lucide="file-up" class="w-4 h-4"></i>
+                            <span>Import CSV Diagnostic Gestation</span>
+                            <input type="file" accept=".csv,.txt" onchange="importGestationCSV(event)" class="hidden">
+                        </label>
+                        <button onclick="downloadSampleCSV()" class="bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold px-3 py-2.5 rounded-xl border border-slate-300 flex items-center gap-1.5 transition" title="Télécharger un modèle CSV">
+                            <i data-lucide="file-down" class="w-4 h-4"></i>
+                            Modèle CSV
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- KPI globaux fertilité -->
+            <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+                <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200">
+                    <p class="text-xs font-medium text-slate-500">Total IA sorties</p>
+                    <p id="stat-total-ia" class="text-2xl font-extrabold text-navy-900 mt-1">0</p>
+                </div>
+                <div class="bg-white rounded-2xl p-4 shadow-sm border border-emerald-200">
+                    <p class="text-xs font-medium text-emerald-700">Gestations (+)</p>
+                    <p id="stat-total-pos" class="text-2xl font-extrabold text-emerald-600 mt-1">0</p>
+                </div>
+                <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200">
+                    <p class="text-xs font-medium text-slate-500">Vides (-) / Attente</p>
+                    <p id="stat-total-neg" class="text-xl font-extrabold text-slate-800 mt-1">0 <span class="text-sm font-normal text-slate-400">/ 0</span></p>
+                </div>
+                <div class="bg-white rounded-2xl p-4 shadow-sm border border-sky-200">
+                    <p class="text-xs font-medium text-sky-700">Taux global réussite</p>
+                    <p id="stat-global-rate" class="text-2xl font-extrabold text-sky-600 mt-1">—</p>
+                </div>
+            </div>
+
+            <!-- Tableau des statistiques par taureau -->
+            <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+                <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+                    <h3 class="text-base font-bold text-navy-900">Performance par taureau</h3>
+                    <span class="text-xs text-slate-500">Calculé sur les IA contrôlées (+ / -)</span>
+                </div>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-sm text-left">
+                        <thead class="bg-slate-50 text-xs uppercase text-slate-500 font-bold border-b border-slate-200">
+                            <tr>
+                                <th class="px-4 py-3">Taureau</th>
+                                <th class="px-4 py-3 text-center">IA Total</th>
+                                <th class="px-4 py-3 text-center">Geste (+)</th>
+                                <th class="px-4 py-3 text-center">Vide (-)</th>
+                                <th class="px-4 py-3 text-center">Attente</th>
+                                <th class="px-4 py-3 text-center">Taux (%)</th>
+                                <th class="px-4 py-3 text-center">Doses / Gest.</th>
+                            </tr>
+                        </thead>
+                        <tbody id="stats-table-body" class="divide-y divide-slate-100">
+                            <!-- Injecté par JS -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <!-- ================= ONGLET 5 : HISTORIQUE & SAUVEGARDE ================= -->
         <section id="view-history" class="hidden space-y-6">
             <!-- Outils de sauvegarde & export -->
             <div class="bg-white rounded-2xl p-5 shadow-sm border border-slate-200">
@@ -300,7 +380,7 @@
                     <i data-lucide="shield-check" class="w-5 h-5 text-emerald-500"></i>
                     Sauvegarde 100 % locale & Exports
                 </h2>
-                <p class="text-xs sm:text-sm text-slate-500 mb-4">Toutes vos données (stock, historique et index canadiens) restent enregistrées sur cet appareil. Pensez à exporter une sauvegarde JSON régulièrement.</p>
+                <p class="text-xs sm:text-sm text-slate-500 mb-4">Toutes vos données (stock, historique, index canadiens et statuts de gestation) restent enregistrées sur cet appareil. Pensez à exporter une sauvegarde JSON régulièrement.</p>
                 
                 <div class="flex flex-wrap gap-2.5">
                     <button onclick="exportJSON()" class="bg-navy-900 hover:bg-navy-800 text-white text-sm font-semibold px-4 py-2.5 rounded-xl flex items-center gap-2 transition">
@@ -324,9 +404,12 @@
 
             <!-- Journal des mouvements -->
             <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
-                <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+                <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between flex-wrap gap-2">
                     <h2 class="text-lg font-bold text-navy-900">Journal des mouvements</h2>
-                    <span id="history-count" class="text-xs font-semibold bg-slate-100 text-slate-600 px-2.5 py-1 rounded-full">0 mouvement</span>
+                    <div class="flex items-center gap-2">
+                        <input type="text" id="history-filter" oninput="renderHistory()" placeholder="Filtrer vache / taureau..." class="px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs focus:ring-2 focus:ring-emerald-500 focus:outline-none">
+                        <span id="history-count" class="text-xs font-semibold bg-slate-100 text-slate-600 px-2.5 py-1 rounded-full">0 mouvement</span>
+                    </div>
                 </div>
                 <div id="history-list-container" class="divide-y divide-slate-100">
                     <!-- Injecté par JS -->
@@ -619,8 +702,8 @@
         ];
 
         const DEFAULT_HISTORY = [
-            { id: 'h1', date: '2026-12-28', action: 'OUT', lotId: '1', bullName: 'RAPTURE', canister: 1, qty: 1, cow: '4125 - Reine', note: '1ère IA chaleur naturelle' },
-            { id: 'h2', date: '2026-12-20', action: 'OUT', lotId: '4', bullName: 'TONNERRE', canister: 3, qty: 1, cow: '3890 - Belle', note: 'Croisement fin de carrière' },
+            { id: 'h1', date: '2026-12-28', action: 'OUT', lotId: '1', bullName: 'RAPTURE', canister: 1, qty: 1, cow: '4125 - Reine', note: '1ère IA chaleur naturelle', status: 'pending' },
+            { id: 'h2', date: '2026-12-20', action: 'OUT', lotId: '4', bullName: 'TONNERRE', canister: 3, qty: 1, cow: '3890 - Belle', note: 'Croisement fin de carrière', status: 'pending' },
             { id: 'h3', date: '2026-11-18', action: 'IN', lotId: '7', bullName: 'VELOCITY', canister: 5, qty: 5, cow: '', note: 'Livraison coopérative' }
         ];
 
@@ -631,6 +714,10 @@
             if (savedLots !== null) {
                 lots = JSON.parse(savedLots);
                 history = savedHistory ? JSON.parse(savedHistory) : [];
+                // Assurer la présence du champ status sur les anciennes sorties
+                history.forEach(h => {
+                    if (h.action === 'OUT' && !h.status) h.status = 'pending';
+                });
             } else {
                 lots = JSON.parse(JSON.stringify(DEFAULT_LOTS));
                 history = JSON.parse(JSON.stringify(DEFAULT_HISTORY));
@@ -644,10 +731,10 @@
             updateKPIs();
         }
 
-        // Lien direct recherche Lactanet (via Google ciblé Lactanet / site officiel)
+        // Lien direct recherche Lactanet (Google souple sans erreur d'URL)
         function getLactanetURL(lot) {
-            const q = lot.code && lot.code.trim() ? `${lot.name} ${lot.code}` : lot.name;
-            return `https://www.google.com/search?q=site:lactanet.ca+${encodeURIComponent(q)}`;
+            const q = (lot.code && lot.code.trim()) ? `${lot.name} ${lot.code}` : lot.name;
+            return `https://www.google.com/search?q=${encodeURIComponent(q + ' lactanet')}`;
         }
 
         // --- INITIALISATION ---
@@ -663,6 +750,7 @@
             renderCanisterContents(selectedCanister);
             renderStock();
             renderIndexes();
+            renderStats();
             renderHistory();
             lucide.createIcons();
         }
@@ -695,7 +783,7 @@
 
         // --- NAVIGATION PAR ONGLETS ---
         function switchTab(tab) {
-            ['tank', 'stock', 'indexes', 'history'].forEach(t => {
+            ['tank', 'stock', 'indexes', 'stats', 'history'].forEach(t => {
                 document.getElementById(`view-${t}`).classList.add('hidden');
                 const btn = document.getElementById(`tab-${t}`);
                 btn.classList.remove('border-emerald-400', 'text-white', 'font-semibold');
@@ -1068,20 +1156,264 @@
             }
         }
 
-        // --- VUE 4 : HISTORIQUE ---
+        // --- VUE 4 : STATISTIQUES & GESTION AUTOMATIQUE DES IA MULTIPLES ---
+        function normalizeCowKey(cowStr) {
+            if (!cowStr) return '';
+            // Garde la partie principale (N° ou nom) en minuscules sans espaces superflus
+            return String(cowStr).trim().toLowerCase().replace(/\s+/g, ' ');
+        }
+
+        function normalizeDateToISO(dateStr) {
+            if (!dateStr) return '';
+            const s = String(dateStr).trim();
+            // Déjà YYYY-MM-DD
+            if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+            // DD/MM/YYYY ou DD-MM-YYYY
+            const m = s.match(/^(\d{1,2})[\/\-\.](\d{1,2})[\/\-\.](\d{2,4})$/);
+            if (m) {
+                const day = m[1].padStart(2, '0');
+                const month = m[2].padStart(2, '0');
+                let year = m[3];
+                if (year.length === 2) year = '20' + year;
+                return `${year}-${month}-${day}`;
+            }
+            return s;
+        }
+
+        // Changer le statut d'une IA avec cascade automatique si Geste (+)
+        function setIAStatus(historyId, newStatus) {
+            const target = history.find(h => h.id === historyId);
+            if (!target || target.action !== 'OUT') return;
+
+            target.status = newStatus;
+            let autoNegCount = 0;
+
+            if (newStatus === 'pos' && target.cow && target.cow.trim() !== '') {
+                const cowKey = normalizeCowKey(target.cow);
+                const cowNum = cowKey.split(/[\s\-]/)[0]; // Premier mot/numéro (ex: "4829")
+                history.forEach(h => {
+                    if (h.id !== target.id && h.action === 'OUT' && h.cow && h.cow.trim() !== '') {
+                        const hKey = normalizeCowKey(h.cow);
+                        const hNum = hKey.split(/[\s\-]/)[0];
+                        const sameCow = (hKey === cowKey) || (cowNum.length >= 2 && hNum === cowNum);
+                        if (sameCow && h.date < target.date && (h.status === 'pending' || !h.status)) {
+                            h.status = 'neg';
+                            autoNegCount++;
+                        }
+                    }
+                });
+            }
+
+            saveData();
+            renderAll();
+            if (autoNegCount > 0) {
+                showToast(`Geste (+) validée • ${autoNegCount} IA antérieure(s) passée(s) en Vide (-)`);
+            } else {
+                showToast('Statut IA mis à jour');
+            }
+        }
+
+        // Import CSV Diagnostic Gestation (ReproPro)
+        function importGestationCSV(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+
+            const reader = new FileReader();
+            reader.onload = e => {
+                try {
+                    const text = e.target.result.replace(/^\uFEFF/, '');
+                    const lines = text.split(/\r?\n/).map(l => l.trim()).filter(l => l.length > 0);
+                    if (lines.length === 0) {
+                        showToast('Fichier CSV vide');
+                        return;
+                    }
+
+                    // Détection du séparateur (; ou , ou tabulation)
+                    const firstLine = lines[0];
+                    const sep = firstLine.includes(';') ? ';' : (firstLine.includes('\t') ? '\t' : ',');
+
+                    // Vérifier si la première ligne est un en-tête
+                    const firstCols = firstLine.split(sep).map(c => c.replace(/^"|"$/g, '').trim().toLowerCase());
+                    let startIdx = 0;
+                    let colCow = 0, colDate = 1, colRes = 2;
+
+                    const looksLikeHeader = firstCols.some(c =>
+                        c.includes('vache') || c.includes('num') || c.includes('date') ||
+                        c.includes('res') || c.includes('diag') || c.includes('statut') || c.includes('etat')
+                    );
+
+                    if (looksLikeHeader) {
+                        startIdx = 1;
+                        firstCols.forEach((c, i) => {
+                            if (c.includes('vache') || c.includes('animal') || c.includes('nom') || c.includes('num')) colCow = i;
+                            else if (c.includes('date')) colDate = i;
+                            else if (c.includes('res') || c.includes('diag') || c.includes('statut') || c.includes('gest') || c.includes('etat')) colRes = i;
+                        });
+                    }
+
+                    let matchedCount = 0;
+                    let autoNegTotal = 0;
+
+                    for (let i = startIdx; i < lines.length; i++) {
+                        const cols = lines[i].split(sep).map(c => c.replace(/^"|"$/g, '').trim());
+                        if (cols.length < 3) continue;
+
+                        const rawCow = cols[colCow] || '';
+                        const rawDate = cols[colDate] || '';
+                        const rawRes = (cols[colRes] || '').toLowerCase();
+
+                        const isoDate = normalizeDateToISO(rawDate);
+                        const cowKey = normalizeCowKey(rawCow);
+                        const cowNum = cowKey.split(/[\s\-]/)[0];
+
+                        let status = '';
+                        if (['+', 'geste', 'gestante', 'pleine', 'pos', 'positif', 'oui', '1'].some(k => rawRes === k || rawRes.startsWith('gest') || rawRes.startsWith('plein'))) {
+                            status = 'pos';
+                        } else if (['-', 'vide', 'neg', 'négatif', 'negatif', 'non', '0'].some(k => rawRes === k || rawRes.startsWith('vide'))) {
+                            status = 'neg';
+                        }
+
+                        if (!cowKey || !isoDate || !status) continue;
+
+                        // Trouver la sortie IA correspondante (même vache + même date)
+                        const match = history.find(h => {
+                            if (h.action !== 'OUT' || !h.cow) return false;
+                            const hKey = normalizeCowKey(h.cow);
+                            const hNum = hKey.split(/[\s\-]/)[0];
+                            const sameCow = (hKey === cowKey) || (cowNum.length >= 2 && hNum === cowNum);
+                            return sameCow && h.date === isoDate;
+                        });
+
+                        if (match) {
+                            match.status = status;
+                            matchedCount++;
+
+                            // Cascade automatique si Geste (+)
+                            if (status === 'pos') {
+                                history.forEach(h => {
+                                    if (h.id !== match.id && h.action === 'OUT' && h.cow) {
+                                        const hKey = normalizeCowKey(h.cow);
+                                        const hNum = hKey.split(/[\s\-]/)[0];
+                                        const sameCow = (hKey === cowKey) || (cowNum.length >= 2 && hNum === cowNum);
+                                        if (sameCow && h.date < match.date && (h.status === 'pending' || !h.status)) {
+                                            h.status = 'neg';
+                                            autoNegTotal++;
+                                        }
+                                    }
+                                });
+                            }
+                        }
+                    }
+
+                    saveData();
+                    renderAll();
+                    if (matchedCount > 0) {
+                        showToast(`Import CSV réussi : ${matchedCount} IA mise(s) à jour, ${autoNegTotal} antérieure(s) en Vide (-)`);
+                    } else {
+                        showToast('Aucune IA correspondante trouvée (vérifiez Vache + Date)');
+                    }
+                } catch (err) {
+                    showToast('Erreur de lecture du CSV');
+                }
+            };
+            reader.readAsText(file, 'UTF-8');
+            event.target.value = '';
+        }
+
+        function downloadSampleCSV() {
+            const sample = '\uFEFFVache;Date IA;Résultat\n4125 - Reine;28/12/2026;+\n3890 - Belle;20/12/2026;-\n';
+            const blob = new Blob([sample], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = 'modele_diagnostic_gestation_repropro.csv';
+            a.click();
+            URL.revokeObjectURL(url);
+            showToast('Modèle CSV téléchargé');
+        }
+
+        function renderStats() {
+            const tbody = document.getElementById('stats-table-body');
+            if (!tbody) return;
+
+            // Ne compter que les vraies sorties IA (avec une vache ou non-ajustements si on veut, ici toutes les OUT hors suppressions)
+            const iaMoves = history.filter(h => h.action === 'OUT' && h.note !== 'Taureau supprimé du stock');
+
+            let totalIA = 0, totalPos = 0, totalNeg = 0, totalPending = 0;
+            const byBull = {};
+
+            iaMoves.forEach(h => {
+                const qty = Number(h.qty) || 1;
+                const st = h.status || 'pending';
+                totalIA += qty;
+                if (st === 'pos') totalPos += qty;
+                else if (st === 'neg') totalNeg += qty;
+                else totalPending += qty;
+
+                const name = h.bullName || 'Inconnu';
+                if (!byBull[name]) byBull[name] = { name, total: 0, pos: 0, neg: 0, pending: 0 };
+                byBull[name].total += qty;
+                if (st === 'pos') byBull[name].pos += qty;
+                else if (st === 'neg') byBull[name].neg += qty;
+                else byBull[name].pending += qty;
+            });
+
+            const checkedGlobal = totalPos + totalNeg;
+            document.getElementById('stat-total-ia').textContent = totalIA;
+            document.getElementById('stat-total-pos').textContent = totalPos;
+            document.getElementById('stat-total-neg').innerHTML = `${totalNeg} <span class="text-sm font-normal text-slate-400">/ ${totalPending}</span>`;
+            document.getElementById('stat-global-rate').textContent = checkedGlobal > 0 ? `${Math.round((totalPos / checkedGlobal) * 100)}%` : '—';
+
+            const rows = Object.values(byBull).sort((a, b) => b.total - a.total || a.name.localeCompare(b.name));
+            if (rows.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="7" class="px-4 py-8 text-center text-slate-400 text-sm">Aucune sortie d'IA enregistrée pour le moment.</td></tr>`;
+                return;
+            }
+
+            tbody.innerHTML = rows.map(b => {
+                const checked = b.pos + b.neg;
+                const rate = checked > 0 ? Math.round((b.pos / checked) * 100) : null;
+                const dosesPerGest = b.pos > 0 ? (checked / b.pos).toFixed(2).replace('.', ',') : '—';
+                const rateClass = rate === null ? 'text-slate-400' : (rate >= 50 ? 'text-emerald-600' : (rate >= 35 ? 'text-amber-600' : 'text-red-600'));
+                return `
+                    <tr class="hover:bg-slate-50 transition">
+                        <td class="px-4 py-3 font-extrabold text-navy-900">${b.name}</td>
+                        <td class="px-4 py-3 text-center font-semibold">${b.total}</td>
+                        <td class="px-4 py-3 text-center font-bold text-emerald-600">${b.pos}</td>
+                        <td class="px-4 py-3 text-center font-semibold text-red-500">${b.neg}</td>
+                        <td class="px-4 py-3 text-center text-slate-500">${b.pending}</td>
+                        <td class="px-4 py-3 text-center font-extrabold ${rateClass}">${rate !== null ? rate + ' %' : '—'}</td>
+                        <td class="px-4 py-3 text-center font-semibold text-slate-700">${dosesPerGest}</td>
+                    </tr>
+                `;
+            }).join('');
+        }
+
+        // --- VUE 5 : HISTORIQUE ---
         function renderHistory() {
             const container = document.getElementById('history-list-container');
-            document.getElementById('history-count').textContent = `${history.length} mouvement${history.length > 1 ? 's' : ''}`;
+            const filterTxt = (document.getElementById('history-filter')?.value || '').toLowerCase().trim();
 
-            if (history.length === 0) {
+            const list = history.filter(h => {
+                if (!filterTxt) return true;
+                return (h.bullName || '').toLowerCase().includes(filterTxt) ||
+                       (h.cow || '').toLowerCase().includes(filterTxt) ||
+                       (h.date || '').includes(filterTxt);
+            });
+
+            document.getElementById('history-count').textContent = `${list.length} mouvement${list.length > 1 ? 's' : ''}`;
+
+            if (list.length === 0) {
                 container.innerHTML = `<div class="p-8 text-center text-slate-400 text-sm">Aucun mouvement enregistré pour le moment.</div>`;
                 return;
             }
 
-            container.innerHTML = history.map(h => {
+            container.innerHTML = list.map(h => {
                 const isIn = h.action === 'IN';
+                const st = h.status || 'pending';
+                const showIAStatus = !isIn && h.note !== 'Taureau supprimé du stock';
                 return `
-                    <div class="p-4 hover:bg-slate-50 flex items-center justify-between gap-3 transition">
+                    <div class="p-4 hover:bg-slate-50 flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition">
                         <div class="flex items-start gap-3">
                             <div class="w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${isIn ? 'bg-emerald-100 text-emerald-600' : 'bg-amber-100 text-amber-600'}">
                                 <i data-lucide="${isIn ? 'arrow-down-left' : 'arrow-up-right'}" class="w-5 h-5"></i>
@@ -1091,16 +1423,25 @@
                                     ${isIn ? 'Entrée' : 'Sortie'} : <span class="${isIn ? 'text-emerald-600' : 'text-amber-600'}">${isIn ? '+' : '-'}${h.qty}</span> • ${h.bullName}
                                     <span class="text-xs font-normal text-slate-500 ml-1">(C${h.canister})</span>
                                 </p>
-                                <div class="flex flex-wrap items-center gap-x-2 text-xs text-slate-500 mt-0.5">
+                                <div class="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-500 mt-0.5">
                                     <span class="font-medium">${formatDateFR(h.date)}</span>
                                     ${h.cow ? `<span class="bg-slate-100 text-slate-700 font-semibold px-1.5 py-0.5 rounded">Vache : ${h.cow}</span>` : ''}
                                     ${h.note ? `<span class="italic">${h.note}</span>` : ''}
                                 </div>
                             </div>
                         </div>
-                        <button onclick="undoHistory('${h.id}')" class="text-xs font-semibold text-red-500 hover:bg-red-50 px-2.5 py-1.5 rounded-lg transition shrink-0" title="Annuler et supprimer">
-                            Annuler
-                        </button>
+                        <div class="flex items-center gap-2 self-end sm:self-center shrink-0">
+                            ${showIAStatus ? `
+                                <select onchange="setIAStatus('${h.id}', this.value)" class="text-xs font-bold px-2.5 py-1.5 rounded-lg border focus:outline-none ${st === 'pos' ? 'bg-emerald-50 border-emerald-300 text-emerald-700' : (st === 'neg' ? 'bg-red-50 border-red-300 text-red-700' : 'bg-slate-50 border-slate-300 text-slate-600')}">
+                                    <option value="pending" ${st === 'pending' ? 'selected' : ''}>⏳ En attente</option>
+                                    <option value="pos" ${st === 'pos' ? 'selected' : ''}>✅ Geste (+)</option>
+                                    <option value="neg" ${st === 'neg' ? 'selected' : ''}>❌ Vide (-)</option>
+                                </select>
+                            ` : ''}
+                            <button onclick="undoHistory('${h.id}')" class="text-xs font-semibold text-red-500 hover:bg-red-50 px-2.5 py-1.5 rounded-lg transition" title="Annuler et supprimer">
+                                Annuler
+                            </button>
+                        </div>
                     </div>
                 `;
             }).join('');
@@ -1117,7 +1458,8 @@
                 canister: lot.canister,
                 qty: Number(qty),
                 cow,
-                note
+                note,
+                ...(action === 'OUT' ? { status: 'pending' } : {})
             });
         }
 
@@ -1302,6 +1644,9 @@
                     if (Array.isArray(data.lots)) {
                         lots = data.lots;
                         history = Array.isArray(data.history) ? data.history : [];
+                        history.forEach(h => {
+                            if (h.action === 'OUT' && !h.status) h.status = 'pending';
+                        });
                         saveData();
                         renderAll();
                         showToast('Sauvegarde importée avec succès !');
@@ -1378,7 +1723,7 @@
             clearTimeout(toastTimer);
             toastTimer = setTimeout(() => {
                 toast.classList.add('translate-y-20', 'opacity-0');
-            }, 2600);
+            }, 3000);
         }
 
         function formatDateFR(dateStr) {
