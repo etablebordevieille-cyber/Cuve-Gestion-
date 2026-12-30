@@ -1,0 +1,2123 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Cuve IA - Gestion des Paillettes (6 Canisters)</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Font Inter -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <!-- Zone dédiée à l'impression / Export PDF de la fiche cuve -->
+    <div id="print-area" class="hidden p-6 text-slate-900 font-sans"></div>
+
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    },
+                    colors: {
+                        navy: {
+                            800: '#1e293b',
+                            900: '#0f172a',
+                            950: '#020617',
+                        }
+                    }
+                }
+            }
+        }
+
+        // --- AUTOCOMPLETION VACHES ---
+        function populateCowSuggestions() {
+            const datalist = document.getElementById('cow-suggestions');
+            if (!datalist) return;
+            const seen = new Set();
+            const cows = [];
+            history.forEach(h => {
+                const c = (h.cow || '').trim();
+                if (c && !seen.has(c.toLowerCase())) {
+                    seen.add(c.toLowerCase());
+                    cows.push(c);
+                }
+            });
+            datalist.innerHTML = cows.slice(0, 50).map(c => `<option value="${escapeAttr(c)}"></option>`).join('');
+        }
+
+        // --- RAPPEL DE SAUVEGARDE JSON (30 JOURS) ---
+        function checkBackupReminder() {
+            const banner = document.getElementById('backup-reminder');
+            const text = document.getElementById('backup-reminder-text');
+            if (!banner || !text) return;
+            const last = localStorage.getItem(STORAGE_KEY_LAST_BACKUP);
+            if (!last) {
+                if (lots.length > 0 && history.length > 0) {
+                    text.textContent = 'Aucune sauvegarde JSON effectuée récemment. Pensez à sauvegarder vos données localement.';
+                    banner.classList.remove('hidden');
+                }
+                return;
+            }
+            const days = Math.floor((Date.now() - new Date(last).getTime()) / (1000 * 60 * 60 * 24));
+            if (days >= 30) {
+                text.textContent = `Dernière sauvegarde JSON il y a ${days} jours. Pensez à exporter une copie.`;
+                banner.classList.remove('hidden');
+            }
+        }
+
+        function dismissBackupReminder() {
+            document.getElementById('backup-reminder')?.classList.add('hidden');
+        }
+
+        // --- FICHE CUVE IMPRIMABLE / EXPORT PDF ---
+        function printTankSheet() {
+            const area = document.getElementById('print-area');
+            if (!area) return;
+            const today = new Date().toLocaleDateString('fr-FR');
+            let total = 0;
+            lots.forEach(l => total += Number(l.qty) || 0);
+
+            let sections = '';
+            for (let c = 1; c <= 6; c++) {
+                const cLots = lots.filter(l => Number(l.canister) === c).sort((a, b) => (a.gobet || '').localeCompare(b.gobet || '') || a.name.localeCompare(b.name));
+                const cTotal = cLots.reduce((s, l) => s + (Number(l.qty) || 0), 0);
+                sections += `
+                    <div style="margin-bottom:14px; page-break-inside:avoid;">
+                        <h3 style="background:#0f172a; color:#fff; padding:5px 10px; font-size:13px; border-radius:4px; margin:0 0 6px 0;">
+                            Canister ${c} — ${cTotal} dose${cTotal > 1 ? 's' : ''}
+                        </h3>
+                        ${cLots.length === 0 ? '<p style="font-size:11px; color:#64748b; margin:4px 0 0 6px;">Vide</p>' : `
+                            <table style="width:100%; border-collapse:collapse; font-size:11px;">
+                                <thead>
+                                    <tr style="background:#f1f5f9; text-align:left;">
+                                        <th style="border:1px solid #cbd5e1; padding:4px 6px;">Gobet / Étage</th>
+                                        <th style="border:1px solid #cbd5e1; padding:4px 6px;">Taureau</th>
+                                        <th style="border:1px solid #cbd5e1; padding:4px 6px;">Père × GPM</th>
+                                        <th style="border:1px solid #cbd5e1; padding:4px 6px;">Type</th>
+                                        <th style="border:1px solid #cbd5e1; padding:4px 6px; text-align:center;">Doses</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    ${cLots.map(l => `
+                                        <tr>
+                                            <td style="border:1px solid #cbd5e1; padding:4px 6px;">${escapeHtml(l.gobet || '')}</td>
+                                            <td style="border:1px solid #cbd5e1; padding:4px 6px; font-weight:700;">${escapeHtml(l.name)}</td>
+                                            <td style="border:1px solid #cbd5e1; padding:4px 6px;">${escapeHtml((l.sire || l.mgs) ? `${l.sire || '?'} × ${l.mgs || '?'}` : '—')}</td>
+                                            <td style="border:1px solid #cbd5e1; padding:4px 6px;">${escapeHtml(l.type || '')}</td>
+                                            <td style="border:1px solid #cbd5e1; padding:4px 6px; text-align:center; font-weight:700;">${l.qty}</td>
+                                        </tr>
+                                    `).join('')}
+                                </tbody>
+                            </table>
+                        `}
+                    </div>
+                `;
+            }
+
+            area.innerHTML = `
+                <div style="display:flex; justify-content:space-between; align-items:flex-end; border-bottom:2px solid #0f172a; padding-bottom:8px; margin-bottom:14px;">
+                    <div>
+                        <h1 style="margin:0; font-size:20px; font-weight:800;">Fiche Récapitulative — Cuve IA (6 Canisters)</h1>
+                        <p style="margin:2px 0 0 0; font-size:12px; color:#475569;">Date d'impression : ${today}</p>
+                    </div>
+                    <div style="text-align:right; font-size:13px; font-weight:700;">Total : ${total} doses</div>
+                </div>
+                ${sections}
+            `;
+            window.print();
+        }
+    </script>
+    <style>
+        /* Améliorations tactiles et animations douces */
+        body {
+            -webkit-tap-highlight-color: transparent;
+        }
+        .canister-btn {
+            transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+        .canister-btn:hover {
+            transform: scale(1.06);
+        }
+        .canister-btn.active {
+            transform: scale(1.1);
+            box-shadow: 0 0 0 4px #10b981, 0 10px 25px -5px rgba(16, 185, 129, 0.4);
+        }
+        /* Scrollbar discrète */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #f1f5f9;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 3px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8;
+        }
+
+        @media print {
+            header, nav, #kpi-section, #backup-reminder, #view-tank, #view-stock, #view-indexes, #view-stats, #view-history, #toast {
+                display: none !important;
+            }
+            #print-area {
+                display: block !important;
+            }
+            body {
+                background: #fff !important;
+            }
+        }
+    </style>
+</head>
+<body class="bg-slate-100 text-slate-900 min-h-screen flex flex-col font-sans">
+
+    <!-- En-tête principal -->
+    <header class="bg-navy-900 text-white shadow-lg sticky top-0 z-30">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="flex items-center justify-between h-16 sm:h-20">
+                <!-- Logo & Titre -->
+                <div class="flex items-center space-x-3">
+                    <div class="bg-emerald-500 p-2 rounded-xl shadow-md">
+                        <i data-lucide="snowflake" class="w-6 h-6 text-white"></i>
+                    </div>
+                    <div>
+                        <h1 class="text-lg sm:text-xl font-bold tracking-tight leading-tight">Cuve IA <span class="text-emerald-400 font-medium text-sm sm:text-base">| 6 Canisters</span></h1>
+                        <p class="text-xs text-slate-400 hidden sm:block">Gestion locale & privée des paillettes</p>
+                    </div>
+                </div>
+
+                <div class="flex items-center gap-2">
+                    <button onclick="printTankSheet()" class="bg-navy-800 hover:bg-slate-700 border border-slate-600 text-slate-200 font-semibold px-3 py-2.5 rounded-xl shadow-sm flex items-center space-x-1.5 transition text-sm" title="Imprimer / Exporter en PDF le récapitulatif de la cuve">
+                        <i data-lucide="printer" class="w-4 h-4"></i>
+                        <span class="hidden sm:inline">Fiche cuve</span>
+                    </button>
+                    <!-- Bouton Principal : Entrée de doses -->
+                    <button onclick="openAddModal()" class="bg-emerald-500 hover:bg-emerald-600 active:bg-emerald-700 text-white font-semibold px-3 sm:px-5 py-2.5 rounded-xl shadow-md flex items-center space-x-2 transition text-sm sm:text-base">
+                        <i data-lucide="plus-circle" class="w-5 h-5"></i>
+                        <span>Entrée de doses</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Navigation par onglets -->
+        <nav class="bg-navy-800 border-t border-slate-700/50">
+            <div class="max-w-7xl mx-auto px-2 sm:px-6 lg:px-8 flex space-x-1 sm:space-x-4 overflow-x-auto">
+                <button onclick="switchTab('tank')" id="tab-tank" class="tab-btn flex-1 sm:flex-none flex items-center justify-center space-x-2 px-4 py-3 text-sm font-semibold border-b-2 border-emerald-400 text-white whitespace-nowrap transition">
+                    <i data-lucide="disc" class="w-4 h-4"></i>
+                    <span>Ma Cuve (6 Canisters)</span>
+                </button>
+                <button onclick="switchTab('stock')" id="tab-stock" class="tab-btn flex-1 sm:flex-none flex items-center justify-center space-x-2 px-4 py-3 text-sm font-medium border-b-2 border-transparent text-slate-300 hover:text-white whitespace-nowrap transition">
+                    <i data-lucide="list" class="w-4 h-4"></i>
+                    <span>Stock complet</span>
+                </button>
+                <button onclick="switchTab('indexes')" id="tab-indexes" class="tab-btn flex-1 sm:flex-none flex items-center justify-center space-x-2 px-4 py-3 text-sm font-medium border-b-2 border-transparent text-slate-300 hover:text-white whitespace-nowrap transition">
+                    <i data-lucide="bar-chart-3" class="w-4 h-4"></i>
+                    <span>Index Canadiens</span>
+                </button>
+                <button onclick="switchTab('stats')" id="tab-stats" class="tab-btn flex-1 sm:flex-none flex items-center justify-center space-x-2 px-4 py-3 text-sm font-medium border-b-2 border-transparent text-slate-300 hover:text-white whitespace-nowrap transition">
+                    <i data-lucide="trending-up" class="w-4 h-4"></i>
+                    <span>Statistiques</span>
+                </button>
+                <button onclick="switchTab('history')" id="tab-history" class="tab-btn flex-1 sm:flex-none flex items-center justify-center space-x-2 px-4 py-3 text-sm font-medium border-b-2 border-transparent text-slate-300 hover:text-white whitespace-nowrap transition">
+                    <i data-lucide="history" class="w-4 h-4"></i>
+                    <span>Historique</span>
+                </button>
+            </div>
+        </nav>
+    </header>
+
+    <!-- Contenu principal -->
+    <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+
+        <!-- Bandeau discret de rappel de sauvegarde JSON -->
+        <div id="backup-reminder" class="hidden bg-amber-50 border border-amber-200 rounded-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-sm">
+            <div class="flex items-center gap-2.5 text-amber-800">
+                <i data-lucide="shield-alert" class="w-5 h-5 text-amber-600 shrink-0"></i>
+                <span id="backup-reminder-text" class="font-medium">Pensez à exporter une sauvegarde JSON de votre cuve.</span>
+            </div>
+            <div class="flex items-center gap-2">
+                <button onclick="exportJSON()" class="bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold px-3.5 py-2 rounded-xl flex items-center gap-1.5 transition">
+                    <i data-lucide="download" class="w-3.5 h-3.5"></i> Sauvegarder maintenant
+                </button>
+                <button onclick="dismissBackupReminder()" class="text-amber-700 hover:bg-amber-100 text-xs font-semibold px-2.5 py-2 rounded-xl transition">Plus tard</button>
+            </div>
+        </div>
+
+        <!-- KPI Dashboard (Toujours visible en haut) -->
+        <section id="kpi-section" class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+            <!-- Total -->
+            <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200 flex items-center space-x-3 sm:space-x-4">
+                <div class="bg-navy-900/10 text-navy-900 p-3 rounded-xl">
+                    <i data-lucide="layers" class="w-6 h-6"></i>
+                </div>
+                <div>
+                    <p class="text-xs sm:text-sm font-medium text-slate-500">Total doses</p>
+                    <p id="kpi-total" class="text-2xl sm:text-3xl font-extrabold text-navy-900">0</p>
+                </div>
+            </div>
+
+            <!-- Sexées (F + M) -->
+            <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200 flex items-center space-x-3 sm:space-x-4">
+                <div class="bg-pink-100 text-pink-600 p-3 rounded-xl">
+                    <i data-lucide="sparkles" class="w-6 h-6"></i>
+                </div>
+                <div>
+                    <p class="text-xs sm:text-sm font-medium text-slate-500">Sexées (F/M)</p>
+                    <p id="kpi-sexee" class="text-2xl sm:text-3xl font-extrabold text-slate-800">0</p>
+                </div>
+            </div>
+
+            <!-- Conventionnelles & Croisement -->
+            <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200 flex items-center space-x-3 sm:space-x-4">
+                <div class="bg-blue-100 text-blue-600 p-3 rounded-xl">
+                    <i data-lucide="droplets" class="w-6 h-6"></i>
+                </div>
+                <div>
+                    <p class="text-xs sm:text-sm font-medium text-slate-500">Conv. / Viande</p>
+                    <p id="kpi-other" class="text-xl sm:text-2xl font-extrabold text-slate-800">0 <span class="text-sm font-normal text-slate-400">/ 0</span></p>
+                </div>
+            </div>
+
+            <!-- Alertes Stock Bas -->
+            <div onclick="filterLowStock()" class="cursor-pointer bg-white hover:bg-amber-50/60 transition rounded-2xl p-4 shadow-sm border border-amber-200 flex items-center space-x-3 sm:space-x-4">
+                <div class="bg-amber-100 text-amber-600 p-3 rounded-xl">
+                    <i data-lucide="alert-triangle" class="w-6 h-6"></i>
+                </div>
+                <div>
+                    <p class="text-xs sm:text-sm font-medium text-amber-700">Stock bas (≤2)</p>
+                    <p id="kpi-low" class="text-2xl sm:text-3xl font-extrabold text-amber-600">0</p>
+                </div>
+            </div>
+        </section>
+
+        <!-- ================= ONGLET 1 : MA CUVE (VISUELLE) ================= -->
+        <section id="view-tank" class="space-y-6">
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+                
+                <!-- Représentation circulaire de la cuve (5 cols on desktop) -->
+                <div class="lg:col-span-5 bg-white rounded-3xl p-6 shadow-sm border border-slate-200 flex flex-col items-center">
+                    <div class="w-full flex items-center justify-between mb-4">
+                        <h2 class="text-lg font-bold text-navy-900">Vue de dessus de la cuve</h2>
+                        <span class="text-xs font-medium bg-slate-100 text-slate-600 px-2.5 py-1 rounded-full">Touchez un canister</span>
+                    </div>
+
+                    <!-- Cuve circulaire CSS -->
+                    <div class="relative w-72 h-72 sm:w-80 sm:h-80 rounded-full bg-navy-900 p-4 shadow-2xl border-8 border-slate-300 flex items-center justify-center my-2">
+                        <!-- Col central / Azote -->
+                        <div class="w-20 h-20 rounded-full bg-gradient-to-br from-sky-400/20 to-navy-800 border-2 border-sky-400/40 flex flex-col items-center justify-center text-center shadow-inner">
+                            <i data-lucide="thermometer-snowflake" class="w-5 h-5 text-sky-400 mb-0.5"></i>
+                            <span class="text-[10px] font-bold text-sky-200 uppercase tracking-wider">-196°C</span>
+                        </div>
+
+                        <!-- Les 6 canisters positionnés en cercle (calculés en JS) -->
+                        <div id="canister-circle-container" class="absolute inset-0"></div>
+                    </div>
+
+                    <!-- Légende de remplissage -->
+                    <div class="w-full mt-4 pt-4 border-t border-slate-100 flex flex-wrap justify-center gap-3 text-xs text-slate-600">
+                        <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded-full bg-slate-600 inline-block"></span> Vide</span>
+                        <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded-full bg-amber-500 inline-block"></span> Stock bas</span>
+                        <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded-full bg-sky-500 inline-block"></span> Moyen</span>
+                        <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded-full bg-emerald-500 inline-block"></span> Bien rempli</span>
+                    </div>
+                </div>
+
+                <!-- Détail du Canister sélectionné (7 cols on desktop) -->
+                <div class="lg:col-span-7 bg-white rounded-3xl shadow-sm border border-slate-200 overflow-hidden">
+                    <div class="bg-navy-900 text-white px-6 py-4 flex flex-wrap items-center justify-between gap-3">
+                        <div>
+                            <h2 id="selected-canister-title" class="text-xl font-bold flex items-center gap-2">
+                                Canister 1
+                            </h2>
+                            <p id="selected-canister-subtitle" class="text-xs text-slate-300 mt-0.5">0 dose présente dans ce canister</p>
+                        </div>
+                        <button onclick="openAddModalWithCanister()" class="bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/50 text-emerald-300 text-sm font-semibold px-3.5 py-2 rounded-xl flex items-center gap-1.5 transition">
+                            <i data-lucide="plus" class="w-4 h-4"></i> Ajouter ici
+                        </button>
+                    </div>
+
+                    <div id="canister-contents" class="p-4 sm:p-6 space-y-4">
+                        <!-- Injecté par JS : groupé par gobet / étage -->
+                    </div>
+                </div>
+
+            </div>
+        </section>
+
+        <!-- ================= ONGLET 2 : STOCK COMPLET ================= -->
+        <section id="view-stock" class="hidden space-y-4">
+            <!-- Barre de recherche et filtres -->
+            <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200 space-y-3">
+                <div class="grid grid-cols-1 md:grid-cols-12 gap-3">
+                    <!-- Recherche -->
+                    <div class="md:col-span-5 relative">
+                        <i data-lucide="search" class="w-5 h-5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
+                        <input type="text" id="search-input" oninput="renderStock()" placeholder="Rechercher un taureau, code, couleur..." class="w-full pl-10 pr-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500 text-sm sm:text-base">
+                    </div>
+
+                    <!-- Filtre Canister -->
+                    <div class="md:col-span-3">
+                        <select id="filter-canister" onchange="renderStock()" class="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500 text-sm sm:text-base font-medium">
+                            <option value="all">Tous les canisters (C1-C6)</option>
+                            <option value="1">Canister 1</option>
+                            <option value="2">Canister 2</option>
+                            <option value="3">Canister 3</option>
+                            <option value="4">Canister 4</option>
+                            <option value="5">Canister 5</option>
+                            <option value="6">Canister 6</option>
+                        </select>
+                    </div>
+
+                    <!-- Filtre Type -->
+                    <div class="md:col-span-4">
+                        <select id="filter-type" onchange="renderStock()" class="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500 text-sm sm:text-base font-medium">
+                            <option value="all">Tous les types de semence</option>
+                            <option value="Conventionnelle">Conventionnelle</option>
+                            <option value="Sexée femelle">Sexée femelle</option>
+                            <option value="Sexée mâle">Sexée mâle</option>
+                            <option value="Croisement viande">Croisement viande</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100">
+                    <label class="inline-flex items-center space-x-2 cursor-pointer text-sm text-slate-600 font-medium">
+                        <input type="checkbox" id="filter-low-stock" onchange="renderStock()" class="w-4 h-4 rounded text-amber-500 focus:ring-amber-400">
+                        <span>Afficher uniquement les stocks bas (≤ 2 doses)</span>
+                    </label>
+                    <button onclick="resetFilters()" class="text-xs font-semibold text-emerald-600 hover:underline">Réinitialiser les filtres</button>
+                </div>
+            </div>
+
+            <!-- Liste du stock -->
+            <div id="stock-list-container" class="space-y-3">
+                <!-- Injecté par JS -->
+            </div>
+        </section>
+
+        <!-- ================= ONGLET 3 : INDEX CANADIENS (LACTANET) ================= -->
+        <section id="view-indexes" class="hidden space-y-4">
+            <div class="bg-white rounded-2xl p-4 sm:p-5 shadow-sm border border-slate-200 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                <div>
+                    <h2 class="text-lg font-bold text-navy-900 flex items-center gap-2">
+                        <i data-lucide="bar-chart-3" class="w-5 h-5 text-emerald-500"></i>
+                        Index Canadiens (Lactanet)
+                    </h2>
+                    <p class="text-xs sm:text-sm text-slate-500 mt-0.5">Consultez vos index hors-ligne, personnalisez vos critères ou ouvrez Lactanet en un clic.</p>
+                </div>
+                <div class="flex flex-wrap gap-2">
+                    <select id="sort-indexes" onchange="renderIndexes()" class="px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm font-medium focus:ring-2 focus:ring-emerald-500 focus:outline-none">
+                        <!-- Injecté dynamiquement par JS -->
+                    </select>
+                    <button onclick="openIndexFieldsModal()" class="bg-navy-900 hover:bg-navy-800 text-white text-sm font-semibold px-4 py-2 rounded-xl flex items-center gap-1.5 shadow-sm transition">
+                        <i data-lucide="sliders-horizontal" class="w-4 h-4"></i>
+                        Critères d'index
+                    </button>
+                    <button onclick="openBulkIndexModal()" class="bg-sky-600 hover:bg-sky-700 text-white text-sm font-semibold px-4 py-2 rounded-xl flex items-center gap-1.5 shadow-sm transition">
+                        <i data-lucide="file-json" class="w-4 h-4"></i>
+                        Import rapide (JSON)
+                    </button>
+                </div>
+            </div>
+
+            <!-- Liste des taureaux et leurs index -->
+            <div id="indexes-list-container" class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <!-- Injecté par JS -->
+            </div>
+        </section>
+
+        <!-- ================= ONGLET 4 : STATISTIQUES & IMPORT CSV REPROPRO ================= -->
+        <section id="view-stats" class="hidden space-y-5">
+            <!-- Bandeau Import CSV Diagnostic Gestation (ReproPro) -->
+            <div class="bg-white rounded-2xl p-5 shadow-sm border border-slate-200">
+                <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
+                    <div>
+                        <h2 class="text-lg font-bold text-navy-900 flex items-center gap-2">
+                            <i data-lucide="trending-up" class="w-5 h-5 text-emerald-500"></i>
+                            Taux de réussite & Diagnostic Gestation
+                        </h2>
+                        <p class="text-xs sm:text-sm text-slate-500 mt-0.5">
+                            Importez le fichier CSV généré par <strong>ReproPro</strong> (<code class="bg-slate-100 px-1.5 py-0.5 rounded text-slate-700">Vache;Date IA;Résultat</code>).
+                            Valider une IA comme <strong>Geste (+)</strong> passe automatiquement les IA antérieures de cette vache en <strong>Vide (-)</strong>.
+                        </p>
+                    </div>
+                    <div class="flex flex-wrap gap-2 shrink-0">
+                        <label class="bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold px-4 py-2.5 rounded-xl flex items-center gap-2 cursor-pointer shadow-md transition">
+                            <i data-lucide="file-up" class="w-4 h-4"></i>
+                            <span>Import CSV Diagnostic Gestation</span>
+                            <input type="file" accept=".csv,.txt" onchange="importGestationCSV(event)" class="hidden">
+                        </label>
+                        <button onclick="downloadSampleCSV()" class="bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold px-3 py-2.5 rounded-xl border border-slate-300 flex items-center gap-1.5 transition" title="Télécharger un modèle CSV">
+                            <i data-lucide="file-down" class="w-4 h-4"></i>
+                            Modèle CSV
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- KPI globaux fertilité -->
+            <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+                <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200">
+                    <p class="text-xs font-medium text-slate-500">Total IA sorties</p>
+                    <p id="stat-total-ia" class="text-2xl font-extrabold text-navy-900 mt-1">0</p>
+                </div>
+                <div class="bg-white rounded-2xl p-4 shadow-sm border border-emerald-200">
+                    <p class="text-xs font-medium text-emerald-700">Gestations (+)</p>
+                    <p id="stat-total-pos" class="text-2xl font-extrabold text-emerald-600 mt-1">0</p>
+                </div>
+                <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200">
+                    <p class="text-xs font-medium text-slate-500">Vides (-) / Attente</p>
+                    <p id="stat-total-neg" class="text-xl font-extrabold text-slate-800 mt-1">0 <span class="text-sm font-normal text-slate-400">/ 0</span></p>
+                </div>
+                <div class="bg-white rounded-2xl p-4 shadow-sm border border-sky-200">
+                    <p class="text-xs font-medium text-sky-700">Taux global réussite</p>
+                    <p id="stat-global-rate" class="text-2xl font-extrabold text-sky-600 mt-1">—</p>
+                </div>
+            </div>
+
+            <!-- Tableau des statistiques par taureau -->
+            <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+                <div class="px-5 py-4 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                        <h3 class="text-base font-bold text-navy-900">Performance par taureau</h3>
+                        <span class="text-xs text-slate-500">Calculé uniquement sur les IA contrôlées (+ / -), hors pertes/ajustements</span>
+                    </div>
+                    <select id="stats-filter-type" onchange="renderStats()" class="px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm font-medium focus:ring-2 focus:ring-emerald-500 focus:outline-none">
+                        <option value="all">Tous les types de semence</option>
+                        <option value="Conventionnelle">Conventionnelle</option>
+                        <option value="Sexée femelle">Sexée femelle</option>
+                        <option value="Sexée mâle">Sexée mâle</option>
+                        <option value="Croisement viande">Croisement viande</option>
+                    </select>
+                </div>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-sm text-left">
+                        <thead class="bg-slate-50 text-xs uppercase text-slate-500 font-bold border-b border-slate-200">
+                            <tr>
+                                <th class="px-4 py-3">Taureau</th>
+                                <th class="px-4 py-3 text-center">Type</th>
+                                <th class="px-4 py-3 text-center">IA Total</th>
+                                <th class="px-4 py-3 text-center">Geste (+)</th>
+                                <th class="px-4 py-3 text-center">Vide (-)</th>
+                                <th class="px-4 py-3 text-center">Attente</th>
+                                <th class="px-4 py-3 text-center">Taux (%)</th>
+                                <th class="px-4 py-3 text-center">Doses / Gest.</th>
+                            </tr>
+                        </thead>
+                        <tbody id="stats-table-body" class="divide-y divide-slate-100">
+                            <!-- Injecté par JS -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <!-- ================= ONGLET 5 : HISTORIQUE & SAUVEGARDE ================= -->
+        <section id="view-history" class="hidden space-y-6">
+            <!-- Outils de sauvegarde & export -->
+            <div class="bg-white rounded-2xl p-5 shadow-sm border border-slate-200">
+                <h2 class="text-base font-bold text-navy-900 mb-3 flex items-center gap-2">
+                    <i data-lucide="shield-check" class="w-5 h-5 text-emerald-500"></i>
+                    Sauvegarde 100 % locale & Exports
+                </h2>
+                <p class="text-xs sm:text-sm text-slate-500 mb-4">Toutes vos données (stock, historique, index canadiens, critères personnalisés et statuts de gestation) restent enregistrées sur cet appareil. Pensez à exporter une sauvegarde JSON régulièrement.</p>
+                
+                <div class="flex flex-wrap gap-2.5">
+                    <button onclick="exportJSON()" class="bg-navy-900 hover:bg-navy-800 text-white text-sm font-semibold px-4 py-2.5 rounded-xl flex items-center gap-2 transition">
+                        <i data-lucide="download" class="w-4 h-4"></i> Exporter JSON
+                    </button>
+
+                    <label class="bg-slate-100 hover:bg-slate-200 text-slate-800 text-sm font-semibold px-4 py-2.5 rounded-xl flex items-center gap-2 cursor-pointer transition border border-slate-300">
+                        <i data-lucide="upload" class="w-4 h-4"></i> Importer JSON
+                        <input type="file" accept=".json" onchange="importJSON(event)" class="hidden">
+                    </label>
+
+                    <button onclick="exportCSV()" class="bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold px-4 py-2.5 rounded-xl flex items-center gap-2 transition">
+                        <i data-lucide="file-spreadsheet" class="w-4 h-4"></i> Export Excel (CSV)
+                    </button>
+
+                    <button onclick="openClearConfirm()" class="ml-auto bg-red-50 hover:bg-red-100 text-red-600 border border-red-200 text-sm font-semibold px-4 py-2.5 rounded-xl flex items-center gap-2 transition">
+                        <i data-lucide="trash-2" class="w-4 h-4"></i> Vider les données
+                    </button>
+                </div>
+            </div>
+
+            <!-- Journal des mouvements -->
+            <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+                <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between flex-wrap gap-2">
+                    <h2 class="text-lg font-bold text-navy-900">Journal des mouvements</h2>
+                    <div class="flex items-center gap-2">
+                        <input type="text" id="history-filter" oninput="renderHistory()" placeholder="Filtrer vache / taureau..." class="px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs focus:ring-2 focus:ring-emerald-500 focus:outline-none">
+                        <span id="history-count" class="text-xs font-semibold bg-slate-100 text-slate-600 px-2.5 py-1 rounded-full">0 mouvement</span>
+                    </div>
+                </div>
+                <div id="history-list-container" class="divide-y divide-slate-100">
+                    <!-- Injecté par JS -->
+                </div>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- ================= MODALE : AJOUTER / MODIFIER UN LOT ================= -->
+    <div id="modal-add" class="fixed inset-0 z-50 hidden bg-navy-950/60 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
+        <div class="bg-white rounded-3xl shadow-2xl max-w-lg w-full overflow-hidden my-auto">
+            <div class="bg-navy-900 text-white px-6 py-4 flex items-center justify-between">
+                <h3 id="modal-add-title" class="text-lg font-bold">Entrée de doses</h3>
+                <button onclick="closeModal('modal-add')" class="text-slate-300 hover:text-white p-1">
+                    <i data-lucide="x" class="w-6 h-6"></i>
+                </button>
+            </div>
+            <form id="form-add-lot" onsubmit="handleSaveLot(event)" class="p-6 space-y-4 max-h-[80vh] overflow-y-auto">
+                <input type="hidden" id="lot-id">
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Nom du taureau *</label>
+                        <input type="text" id="lot-name" required placeholder="Ex: RAPTURE" class="w-full px-3.5 py-2.5 border border-slate-300 rounded-xl focus:ring-2 focus:ring-emerald-500 focus:outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Code / N° FR / CA / US</label>
+                        <input type="text" id="lot-code" placeholder="Ex: FR0012345678" class="w-full px-3.5 py-2.5 border border-slate-300 rounded-xl focus:ring-2 focus:ring-emerald-500 focus:outline-none">
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Père</label>
+                        <input type="text" id="lot-sire" placeholder="Ex: CHIEF" class="w-full px-3.5 py-2.5 border border-slate-300 rounded-xl focus:ring-2 focus:ring-emerald-500 focus:outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 uppercase mb-1">GPM (Grand-père maternel)</label>
+                        <input type="text" id="lot-mgs" placeholder="Ex: GOLDWYN" class="w-full px-3.5 py-2.5 border border-slate-300 rounded-xl focus:ring-2 focus:ring-emerald-500 focus:outline-none">
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Race</label>
+                        <input type="text" id="lot-breed" placeholder="Ex: Prim'Holstein" class="w-full px-3.5 py-2.5 border border-slate-300 rounded-xl focus:ring-2 focus:ring-emerald-500 focus:outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Type de semence *</label>
+                        <select id="lot-type" required class="w-full px-3.5 py-2.5 border border-slate-300 rounded-xl focus:ring-2 focus:ring-emerald-500 focus:outline-none bg-white">
+                            <option value="Conventionnelle">Conventionnelle</option>
+                            <option value="Sexée femelle">Sexée femelle</option>
+                            <option value="Sexée mâle">Sexée mâle</option>
+                            <option value="Croisement viande">Croisement viande</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-2 sm:grid-cols-3 gap-4 bg-slate-50 p-3 rounded-2xl border border-slate-200">
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Canister *</label>
+                        <select id="lot-canister" required class="w-full px-3 py-2.5 border border-slate-300 rounded-xl focus:ring-2 focus:ring-emerald-500 bg-white font-bold text-navy-900">
+                            <option value="1">C1</option>
+                            <option value="2">C2</option>
+                            <option value="3">C3</option>
+                            <option value="4">C4</option>
+                            <option value="5">C5</option>
+                            <option value="6">C6</option>
+                        </select>
+                    </div>
+                    <div class="col-span-1 sm:col-span-2">
+                        <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Gobet / Étage *</label>
+                        <input type="text" id="lot-gobet" required placeholder="Ex: Haut (Gobet Bleu)" class="w-full px-3.5 py-2.5 border border-slate-300 rounded-xl focus:ring-2 focus:ring-emerald-500 bg-white">
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Quantité (doses) *</label>
+                        <input type="number" id="lot-qty" required min="0" value="5" class="w-full px-3.5 py-2.5 border border-slate-300 rounded-xl focus:ring-2 focus:ring-emerald-500 focus:outline-none font-bold text-lg">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Date d'entrée</label>
+                        <input type="date" id="lot-date" class="w-full px-3.5 py-2.5 border border-slate-300 rounded-xl focus:ring-2 focus:ring-emerald-500 focus:outline-none">
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Couleur barrette / Notes / Prix</label>
+                    <input type="text" id="lot-notes" placeholder="Ex: Barrette jaune - 18€/dose" class="w-full px-3.5 py-2.5 border border-slate-300 rounded-xl focus:ring-2 focus:ring-emerald-500 focus:outline-none">
+                </div>
+
+                <div class="flex justify-end space-x-3 pt-4 border-t border-slate-100">
+                    <button type="button" onclick="closeModal('modal-add')" class="px-5 py-2.5 rounded-xl font-semibold text-slate-600 hover:bg-slate-100 transition">Annuler</button>
+                    <button type="submit" class="px-6 py-2.5 rounded-xl font-bold bg-emerald-500 hover:bg-emerald-600 text-white shadow-md transition">Enregistrer</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- ================= MODALE : EDITER LES INDEX CANADIENS D'UN TAUREAU (DYNAMIQUE) ================= -->
+    <div id="modal-index" class="fixed inset-0 z-50 hidden bg-navy-950/60 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
+        <div class="bg-white rounded-3xl shadow-2xl max-w-lg w-full overflow-hidden my-auto">
+            <div class="bg-navy-900 text-white px-6 py-4 flex items-center justify-between">
+                <h3 id="modal-index-title" class="text-lg font-bold flex items-center gap-2">
+                    <i data-lucide="bar-chart-3" class="w-5 h-5 text-emerald-400"></i>
+                    Index Canadiens
+                </h3>
+                <button onclick="closeModal('modal-index')" class="text-slate-300 hover:text-white p-1">
+                    <i data-lucide="x" class="w-6 h-6"></i>
+                </button>
+            </div>
+            <form onsubmit="handleSaveIndex(event)" class="p-6 space-y-4 max-h-[80vh] overflow-y-auto">
+                <input type="hidden" id="idx-lot-id">
+
+                <div class="flex items-center justify-between bg-slate-50 p-3 rounded-xl border border-slate-200 gap-2">
+                    <div class="min-w-0">
+                        <p id="idx-bull-name" class="font-extrabold text-navy-900 truncate"></p>
+                        <p id="idx-bull-code" class="text-xs text-slate-500 truncate"></p>
+                    </div>
+                    <div class="flex items-center gap-1.5 shrink-0">
+                        <button type="button" onclick="openIndexFieldsModal(true)" class="bg-slate-200 hover:bg-slate-300 text-slate-700 text-xs font-bold px-2.5 py-2 rounded-lg flex items-center gap-1 transition" title="Ajouter / supprimer des critères">
+                            <i data-lucide="sliders-horizontal" class="w-3.5 h-3.5"></i>
+                            Critères
+                        </button>
+                        <a id="idx-lactanet-link" href="#" target="_blank" rel="noopener noreferrer" class="bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold px-3 py-2 rounded-lg flex items-center gap-1.5 transition">
+                            <i data-lucide="external-link" class="w-3.5 h-3.5"></i>
+                            Lactanet
+                        </a>
+                    </div>
+                </div>
+
+                <!-- Champs d'index générés dynamiquement selon la configuration de l'utilisateur -->
+                <div id="idx-dynamic-fields" class="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                    <!-- Injecté par JS -->
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-slate-100">
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Date évaluation</label>
+                        <input type="text" id="idx-date" placeholder="Ex: Déc. 2026" class="w-full px-3 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-emerald-500 text-sm">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Points forts / Notes</label>
+                        <input type="text" id="idx-note" placeholder="Ex: A2A2, BB, robot..." class="w-full px-3 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-emerald-500 text-sm">
+                    </div>
+                </div>
+
+                <div class="flex justify-end space-x-3 pt-4 border-t border-slate-100">
+                    <button type="button" onclick="closeModal('modal-index')" class="px-5 py-2.5 rounded-xl font-semibold text-slate-600 hover:bg-slate-100">Annuler</button>
+                    <button type="submit" class="px-6 py-2.5 rounded-xl font-bold bg-emerald-500 hover:bg-emerald-600 text-white shadow-md">Enregistrer</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- ================= MODALE : GERER LES CRITERES D'INDEX ================= -->
+    <div id="modal-index-fields" class="fixed inset-0 z-50 hidden bg-navy-950/60 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
+        <div class="bg-white rounded-3xl shadow-2xl max-w-lg w-full overflow-hidden my-auto">
+            <div class="bg-navy-900 text-white px-6 py-4 flex items-center justify-between">
+                <h3 class="text-lg font-bold flex items-center gap-2">
+                    <i data-lucide="sliders-horizontal" class="w-5 h-5 text-emerald-400"></i>
+                    Personnaliser les critères d'index
+                </h3>
+                <button onclick="closeIndexFieldsModal()" class="text-slate-300 hover:text-white p-1">
+                    <i data-lucide="x" class="w-6 h-6"></i>
+                </button>
+            </div>
+            <div class="p-6 space-y-5 max-h-[80vh] overflow-y-auto">
+                <p class="text-xs sm:text-sm text-slate-500">
+                    Ajoutez les index qui vous intéressent (ex. <strong>Largeur poitrine</strong>), renommez-les ou supprimez ceux qui ne vous servent pas (ex. Pro$).
+                </p>
+
+                <!-- Ajouter un nouveau critère -->
+                <form onsubmit="handleAddIndexField(event)" class="bg-emerald-50/70 border border-emerald-200 rounded-2xl p-4 space-y-3">
+                    <p class="text-xs font-bold uppercase text-emerald-800 tracking-wider">Ajouter un nouveau critère</p>
+                    <div class="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
+                        <input type="text" id="new-field-label" required placeholder="Nom (ex: Largeur poitrine)" class="sm:col-span-6 px-3 py-2 bg-white border border-slate-300 rounded-xl text-sm focus:ring-2 focus:ring-emerald-500 focus:outline-none">
+                        <input type="text" id="new-field-short" placeholder="Abrégé (ex: Larg. P.)" class="sm:col-span-3 px-3 py-2 bg-white border border-slate-300 rounded-xl text-sm focus:ring-2 focus:ring-emerald-500 focus:outline-none">
+                        <input type="text" id="new-field-placeholder" placeholder="Ex: +4" class="sm:col-span-3 px-3 py-2 bg-white border border-slate-300 rounded-xl text-sm focus:ring-2 focus:ring-emerald-500 focus:outline-none">
+                    </div>
+                    <div class="flex justify-end">
+                        <button type="submit" class="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold px-4 py-2 rounded-xl flex items-center gap-1.5 shadow-sm transition">
+                            <i data-lucide="plus" class="w-4 h-4"></i>
+                            Ajouter ce critère
+                        </button>
+                    </div>
+                </form>
+
+                <!-- Liste des critères actifs -->
+                <div class="space-y-2">
+                    <div class="flex items-center justify-between px-1">
+                        <p class="text-xs font-bold uppercase text-slate-500 tracking-wider">Critères actifs (<span id="fields-count">0</span>)</p>
+                        <button type="button" onclick="resetDefaultIndexFields()" class="text-xs font-semibold text-slate-500 hover:text-emerald-600 hover:underline">Rétablir par défaut</button>
+                    </div>
+                    <div id="index-fields-manager-list" class="space-y-2">
+                        <!-- Injecté par JS -->
+                    </div>
+                </div>
+
+                <div class="flex justify-end pt-3 border-t border-slate-100">
+                    <button type="button" onclick="closeIndexFieldsModal()" class="px-6 py-2.5 rounded-xl font-bold bg-navy-900 hover:bg-navy-800 text-white shadow-md transition">Terminé</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ================= MODALE : IMPORT RAPIDE D'INDEX (JSON) ================= -->
+    <div id="modal-bulk-index" class="fixed inset-0 z-50 hidden bg-navy-950/60 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-white rounded-3xl shadow-2xl max-w-lg w-full overflow-hidden">
+            <div class="bg-navy-900 text-white px-6 py-4 flex items-center justify-between">
+                <h3 class="text-lg font-bold flex items-center gap-2">
+                    <i data-lucide="file-json" class="w-5 h-5 text-sky-400"></i>
+                    Mise à jour assistée (JSON)
+                </h3>
+                <button onclick="closeModal('modal-bulk-index')" class="text-slate-300 hover:text-white p-1">
+                    <i data-lucide="x" class="w-6 h-6"></i>
+                </button>
+            </div>
+            <div class="p-6 space-y-4">
+                <p class="text-xs sm:text-sm text-slate-600">Collez ici le bloc JSON d'index préparé pour vos taureaux. La correspondance se fait automatiquement par le <strong>nom</strong> du taureau :</p>
+                <textarea id="bulk-index-textarea" rows="7" placeholder='[{"name":"RAPTURE","lpi":"+3420","lait":"+1250","tb":"+0.25","tp":"+0.18","conf":"+10","mam":"+9","pm":"+7","ccs":"105","fert":"104","evalDate":"Déc. 2026","note":"A2A2"}]' class="w-full p-3 border border-slate-300 rounded-xl font-mono text-xs focus:ring-2 focus:ring-sky-500 focus:outline-none"></textarea>
+                <div class="flex justify-end space-x-3 pt-2">
+                    <button type="button" onclick="closeModal('modal-bulk-index')" class="px-5 py-2.5 rounded-xl font-semibold text-slate-600 hover:bg-slate-100">Annuler</button>
+                    <button onclick="handleBulkIndexImport()" class="px-6 py-2.5 rounded-xl font-bold bg-sky-600 hover:bg-sky-700 text-white shadow-md">Appliquer les index</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ================= MODALE : SORTIE DETAILLEE (AVEC VACHE) ================= -->
+    <div id="modal-out" class="fixed inset-0 z-50 hidden bg-navy-950/60 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-white rounded-3xl shadow-2xl max-w-md w-full overflow-hidden">
+            <div class="bg-navy-900 text-white px-6 py-4 flex items-center justify-between">
+                <h3 class="text-lg font-bold flex items-center gap-2">
+                    <i data-lucide="arrow-up-right" class="w-5 h-5 text-amber-400"></i>
+                    Enregistrer une IA / Sortie
+                </h3>
+                <button onclick="closeModal('modal-out')" class="text-slate-300 hover:text-white p-1">
+                    <i data-lucide="x" class="w-6 h-6"></i>
+                </button>
+            </div>
+            <form onsubmit="handleDetailedOut(event)" class="p-6 space-y-4">
+                <input type="hidden" id="out-lot-id">
+                <div class="bg-slate-50 p-3 rounded-xl border border-slate-200">
+                    <p id="out-bull-info" class="font-bold text-navy-900 text-base"></p>
+                    <p id="out-bull-loc" class="text-xs text-slate-500 mt-0.5"></p>
+                </div>
+
+                <div class="grid grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Doses sorties *</label>
+                        <input type="number" id="out-qty" required min="1" value="1" class="w-full px-3.5 py-2.5 border border-slate-300 rounded-xl focus:ring-2 focus:ring-amber-500 font-bold text-lg">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Date *</label>
+                        <input type="date" id="out-date" required class="w-full px-3.5 py-2.5 border border-slate-300 rounded-xl focus:ring-2 focus:ring-amber-500">
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Vache inséminée (N° / Nom)</label>
+                    <input type="text" id="out-cow" list="cow-suggestions" placeholder="Ex: 4829 - Marguerite" class="w-full px-3.5 py-2.5 border border-slate-300 rounded-xl focus:ring-2 focus:ring-amber-500">
+                    <datalist id="cow-suggestions"></datalist>
+                </div>
+
+                <label class="flex items-start gap-2.5 bg-slate-50 border border-slate-200 rounded-xl p-3 cursor-pointer">
+                    <input type="checkbox" id="out-is-adjustment" class="mt-0.5 w-4 h-4 rounded text-amber-500 focus:ring-amber-400">
+                    <span class="text-xs text-slate-600">
+                        <strong class="text-slate-800 block">Perte / Ajustement de stock</strong>
+                        Cocher si ce n'est pas une vraie insémination (ex : paillette cassée, erreur de comptage) afin de ne pas fausser les Statistiques.
+                    </span>
+                </label>
+
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Note (optionnel)</label>
+                    <input type="text" id="out-note" placeholder="Ex: Chaleur naturelle, 2ème IA..." class="w-full px-3.5 py-2.5 border border-slate-300 rounded-xl focus:ring-2 focus:ring-amber-500">
+                </div>
+
+                <div class="flex justify-end space-x-3 pt-4 border-t border-slate-100">
+                    <button type="button" onclick="closeModal('modal-out')" class="px-5 py-2.5 rounded-xl font-semibold text-slate-600 hover:bg-slate-100">Annuler</button>
+                    <button type="submit" class="px-6 py-2.5 rounded-xl font-bold bg-amber-500 hover:bg-amber-600 text-white shadow-md">Valider la sortie</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- ================= MODALE : CONFIRMATION GENERIQUE ================= -->
+    <div id="modal-confirm" class="fixed inset-0 z-50 hidden bg-navy-950/60 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-white rounded-3xl shadow-2xl max-w-sm w-full p-6 text-center space-y-4">
+            <div class="w-12 h-12 rounded-full bg-red-100 text-red-600 mx-auto flex items-center justify-center">
+                <i data-lucide="alert-circle" class="w-6 h-6"></i>
+            </div>
+            <h3 id="confirm-title" class="text-lg font-bold text-navy-900">Confirmer l'action</h3>
+            <p id="confirm-message" class="text-sm text-slate-600"></p>
+            <div class="flex justify-center space-x-3 pt-2">
+                <button onclick="closeModal('modal-confirm')" class="px-5 py-2.5 rounded-xl font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200">Annuler</button>
+                <button id="confirm-action-btn" class="px-5 py-2.5 rounded-xl font-bold bg-red-600 hover:bg-red-700 text-white">Confirmer</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Notification Toast -->
+    <div id="toast" class="fixed bottom-5 right-5 z-50 transform translate-y-20 opacity-0 transition-all duration-300 bg-navy-900 text-white px-5 py-3 rounded-2xl shadow-xl flex items-center space-x-2 text-sm font-medium pointer-events-none">
+        <i data-lucide="check-circle" class="w-5 h-5 text-emerald-400"></i>
+        <span id="toast-msg">Action effectuée</span>
+    </div>
+
+    <script>
+        // --- ETAT ET STOCKAGE LOCAL ---
+        const STORAGE_KEY_LOTS = 'cuve_ia_lots_v1';
+        const STORAGE_KEY_HISTORY = 'cuve_ia_history_v1';
+        const STORAGE_KEY_INDEX_FIELDS = 'cuve_ia_index_fields_v1';
+        const STORAGE_KEY_LAST_BACKUP = 'cuve_ia_last_backup_v1';
+
+        let lots = [];
+        let history = [];
+        let indexFields = [];
+        let selectedCanister = 1;
+        let returnToIndexModal = false;
+
+        // Critères d'index par défaut (personnalisables par l'utilisateur)
+        const DEFAULT_INDEX_FIELDS = [
+            { key: 'lpi', label: 'LPI / IPV', short: 'LPI', placeholder: 'Ex: +3420', highlight: 'emerald' },
+            { key: 'lait', label: 'Lait (kg)', short: 'Lait', placeholder: 'Ex: +1250', highlight: '' },
+            { key: 'tb', label: 'TB (%)', short: 'TB', placeholder: 'Ex: +0.25', highlight: '' },
+            { key: 'tp', label: 'TP (%)', short: 'TP', placeholder: 'Ex: +0.18', highlight: '' },
+            { key: 'conf', label: 'Conformation', short: 'Conf.', placeholder: 'Ex: +10', highlight: 'sky' },
+            { key: 'mam', label: 'Syst. Mammaire', short: 'Mam.', placeholder: 'Ex: +9', highlight: '' },
+            { key: 'pm', label: 'Pieds & Membres', short: 'P&M', placeholder: 'Ex: +7', highlight: '' },
+            { key: 'ccs', label: 'Cellules / SCS', short: 'CCS', placeholder: 'Ex: 105', highlight: '' },
+            { key: 'fert', label: 'Fertilité des filles', short: 'Fert.', placeholder: 'Ex: 104', highlight: '' }
+        ];
+
+        // Données d'exemple réalistes préchargées au premier lancement
+        const DEFAULT_LOTS = [
+            { id: '1', name: 'RAPTURE', code: 'FR0014258963', breed: "Prim'Holstein", type: 'Sexée femelle', canister: 1, gobet: 'Haut (Gobet Rose)', qty: 6, date: '2026-10-15', notes: 'Barrette rose - Génisses', indexes: {} },
+            { id: '2', name: 'SOLSTICE', code: 'FR0078945612', breed: "Prim'Holstein", type: 'Conventionnelle', canister: 1, gobet: 'Bas (Gobet Bleu)', qty: 12, date: '2026-09-20', notes: 'Barrette bleue - 16€/dose', indexes: {} },
+            { id: '3', name: 'ORIGAN', code: 'FR0056123489', breed: 'Montbéliarde', type: 'Conventionnelle', canister: 2, gobet: 'Haut (Gobet Blanc)', qty: 2, date: '2026-08-12', notes: 'Stock bas ! À recommander', indexes: {} },
+            { id: '4', name: 'TONNERRE', code: 'FR0099887766', breed: 'Blanc Bleu Belge', type: 'Croisement viande', canister: 3, gobet: 'Haut (Gobet Vert)', qty: 8, date: '2026-11-02', notes: 'Facilité naissance - Barrette verte', indexes: {} },
+            { id: '5', name: 'DIAMANT', code: 'FR0044556677', breed: "Prim'Holstein", type: 'Sexée femelle', canister: 3, gobet: 'Bas (Gobet Jaune)', qty: 1, date: '2026-07-05', notes: 'Dernière dose dispo', indexes: {} },
+            { id: '6', name: 'CHAROLAIS PRO', code: 'FR0033221144', breed: 'Charolaise', type: 'Croisement viande', canister: 4, gobet: 'Haut (Gobet Rouge)', qty: 10, date: '2026-10-28', notes: 'Vaches de réforme', indexes: {} },
+            { id: '7', name: 'VELOCITY', code: 'US0088552211', breed: "Prim'Holstein", type: 'Sexée mâle', canister: 5, gobet: 'Bas (Gobet Orange)', qty: 5, date: '2026-11-18', notes: 'Import US', indexes: {} }
+        ];
+
+        const DEFAULT_HISTORY = [
+            { id: 'h1', date: '2026-12-28', action: 'OUT', lotId: '1', bullName: 'RAPTURE', canister: 1, qty: 1, cow: '4125 - Reine', note: '1ère IA chaleur naturelle', status: 'pending' },
+            { id: 'h2', date: '2026-12-20', action: 'OUT', lotId: '4', bullName: 'TONNERRE', canister: 3, qty: 1, cow: '3890 - Belle', note: 'Croisement fin de carrière', status: 'pending' },
+            { id: 'h3', date: '2026-11-18', action: 'IN', lotId: '7', bullName: 'VELOCITY', canister: 5, qty: 5, cow: '', note: 'Livraison coopérative' }
+        ];
+
+        function loadData() {
+            const savedLots = localStorage.getItem(STORAGE_KEY_LOTS);
+            const savedHistory = localStorage.getItem(STORAGE_KEY_HISTORY);
+            const savedFields = localStorage.getItem(STORAGE_KEY_INDEX_FIELDS);
+
+            if (savedLots !== null) {
+                lots = JSON.parse(savedLots);
+                history = savedHistory ? JSON.parse(savedHistory) : [];
+                history.forEach(h => {
+                    if (h.action === 'OUT' && !h.status) h.status = 'pending';
+                });
+            } else {
+                lots = JSON.parse(JSON.stringify(DEFAULT_LOTS));
+                history = JSON.parse(JSON.stringify(DEFAULT_HISTORY));
+                saveData();
+            }
+
+            if (savedFields !== null) {
+                try {
+                    const parsed = JSON.parse(savedFields);
+                    indexFields = Array.isArray(parsed) && parsed.length > 0 ? parsed : JSON.parse(JSON.stringify(DEFAULT_INDEX_FIELDS));
+                } catch (e) {
+                    indexFields = JSON.parse(JSON.stringify(DEFAULT_INDEX_FIELDS));
+                }
+            } else {
+                indexFields = JSON.parse(JSON.stringify(DEFAULT_INDEX_FIELDS));
+                localStorage.setItem(STORAGE_KEY_INDEX_FIELDS, JSON.stringify(indexFields));
+            }
+        }
+
+        function saveData() {
+            localStorage.setItem(STORAGE_KEY_LOTS, JSON.stringify(lots));
+            localStorage.setItem(STORAGE_KEY_HISTORY, JSON.stringify(history));
+            localStorage.setItem(STORAGE_KEY_INDEX_FIELDS, JSON.stringify(indexFields));
+            updateKPIs();
+        }
+
+        // Lien direct recherche Google (uniquement nom du taureau et code/numéro)
+        function getLactanetURL(lot) {
+            const q = (lot.code && lot.code.trim()) ? `${lot.name} ${lot.code}` : lot.name;
+            return `https://www.google.com/search?q=${encodeURIComponent(q)}`;
+        }
+
+        // --- INITIALISATION ---
+        document.addEventListener('DOMContentLoaded', () => {
+            loadData();
+            renderAll();
+            checkBackupReminder();
+            lucide.createIcons();
+        });
+
+        function renderAll() {
+            updateKPIs();
+            renderTankCircle();
+            renderCanisterContents(selectedCanister);
+            renderStock();
+            renderSortIndexesSelect();
+            renderIndexes();
+            renderStats();
+            renderHistory();
+            lucide.createIcons();
+        }
+
+        // --- KPI DASHBOARD ---
+        function updateKPIs() {
+            let total = 0, sexee = 0, conv = 0, viande = 0, low = 0;
+
+            lots.forEach(l => {
+                const q = Number(l.qty) || 0;
+                total += q;
+                if (l.type.includes('Sexée')) sexee += q;
+                else if (l.type === 'Conventionnelle') conv += q;
+                else if (l.type === 'Croisement viande') viande += q;
+
+                if (q > 0 && q <= 2) low++;
+            });
+
+            document.getElementById('kpi-total').textContent = total;
+            document.getElementById('kpi-sexee').textContent = sexee;
+            document.getElementById('kpi-other').innerHTML = `${conv} <span class="text-sm font-normal text-slate-400">/ ${viande}</span>`;
+            document.getElementById('kpi-low').textContent = low;
+        }
+
+        function filterLowStock() {
+            switchTab('stock');
+            document.getElementById('filter-low-stock').checked = true;
+            renderStock();
+        }
+
+        // --- NAVIGATION PAR ONGLETS ---
+        function switchTab(tab) {
+            ['tank', 'stock', 'indexes', 'stats', 'history'].forEach(t => {
+                document.getElementById(`view-${t}`).classList.add('hidden');
+                const btn = document.getElementById(`tab-${t}`);
+                btn.classList.remove('border-emerald-400', 'text-white', 'font-semibold');
+                btn.classList.add('border-transparent', 'text-slate-300', 'font-medium');
+            });
+
+            document.getElementById(`view-${tab}`).classList.remove('hidden');
+            const activeBtn = document.getElementById(`tab-${tab}`);
+            activeBtn.classList.remove('border-transparent', 'text-slate-300', 'font-medium');
+            activeBtn.classList.add('border-emerald-400', 'text-white', 'font-semibold');
+            lucide.createIcons();
+        }
+
+        // --- VUE 1 : CUVE CIRCULAIRE (6 CANISTERS) ---
+        function getCanisterCount(num) {
+            return lots.filter(l => Number(l.canister) === num).reduce((sum, l) => sum + Number(l.qty), 0);
+        }
+
+        function getCanisterColorClass(count) {
+            if (count === 0) return 'bg-slate-700 border-slate-500 text-slate-300';
+            if (count <= 4) return 'bg-amber-500 border-amber-300 text-white';
+            if (count <= 12) return 'bg-sky-500 border-sky-300 text-white';
+            return 'bg-emerald-500 border-emerald-300 text-white';
+        }
+
+        function renderTankCircle() {
+            const container = document.getElementById('canister-circle-container');
+            container.innerHTML = '';
+
+            const radius = 34;
+            for (let i = 1; i <= 6; i++) {
+                const angleDeg = (i - 1) * 60 - 90;
+                const angleRad = (angleDeg * Math.PI) / 180;
+                const x = 50 + radius * Math.cos(angleRad);
+                const y = 50 + radius * Math.sin(angleRad);
+
+                const count = getCanisterCount(i);
+                const colorClass = getCanisterColorClass(count);
+                const isActive = selectedCanister === i;
+
+                const btn = document.createElement('button');
+                btn.onclick = () => selectCanister(i);
+                btn.style.left = `${x}%`;
+                btn.style.top = `${y}%`;
+                btn.style.transform = 'translate(-50%, -50%)';
+                btn.className = `canister-btn absolute w-16 h-16 sm:w-20 sm:h-20 rounded-full border-4 flex flex-col items-center justify-center shadow-lg cursor-pointer ${colorClass} ${isActive ? 'active' : ''}`;
+                
+                btn.innerHTML = `
+                    <span class="text-xs sm:text-sm font-black tracking-tight">C${i}</span>
+                    <span class="text-[11px] sm:text-xs font-bold opacity-95">${count} d.</span>
+                `;
+                container.appendChild(btn);
+            }
+        }
+
+        function selectCanister(num) {
+            selectedCanister = num;
+            renderTankCircle();
+            renderCanisterContents(num);
+        }
+
+        function renderCanisterContents(num) {
+            const canisterLots = lots.filter(l => Number(l.canister) === num);
+            const totalDoses = canisterLots.reduce((sum, l) => sum + Number(l.qty), 0);
+
+            document.getElementById('selected-canister-title').textContent = `Canister ${num}`;
+            document.getElementById('selected-canister-subtitle').textContent = `${totalDoses} dose${totalDoses > 1 ? 's' : ''} présente${totalDoses > 1 ? 's' : ''} dans ${canisterLots.length} lot${canisterLots.length > 1 ? 's' : ''}`;
+
+            const container = document.getElementById('canister-contents');
+            if (canisterLots.length === 0) {
+                container.innerHTML = `
+                    <div class="text-center py-10 px-4 text-slate-400">
+                        <i data-lucide="inbox" class="w-12 h-12 mx-auto mb-3 opacity-40"></i>
+                        <p class="font-medium text-slate-500">Ce canister est vide</p>
+                        <button onclick="openAddModalWithCanister()" class="mt-3 text-emerald-600 font-semibold text-sm hover:underline">+ Ajouter des paillettes ici</button>
+                    </div>
+                `;
+                lucide.createIcons();
+                return;
+            }
+
+            const grouped = {};
+            canisterLots.forEach(l => {
+                const key = l.gobet || 'Emplacement non précisé';
+                if (!grouped[key]) grouped[key] = [];
+                grouped[key].push(l);
+            });
+
+            container.innerHTML = Object.keys(grouped).sort().map(gobetName => `
+                <div class="space-y-2">
+                    <div class="flex items-center space-x-2 text-xs font-bold uppercase tracking-wider text-slate-500 px-1">
+                        <i data-lucide="layers" class="w-3.5 h-3.5 text-emerald-500"></i>
+                        <span>${gobetName}</span>
+                    </div>
+                    <div class="space-y-2">
+                        ${grouped[gobetName].map(lot => createLotCardHTML(lot)).join('')}
+                    </div>
+                </div>
+            `).join('');
+
+            lucide.createIcons();
+        }
+
+        function getTypeBadge(type) {
+            switch (type) {
+                case 'Sexée femelle': return 'bg-pink-100 text-pink-700 border-pink-200';
+                case 'Sexée mâle': return 'bg-indigo-100 text-indigo-700 border-indigo-200';
+                case 'Croisement viande': return 'bg-orange-100 text-orange-700 border-orange-200';
+                default: return 'bg-blue-100 text-blue-700 border-blue-200';
+            }
+        }
+
+        // Carte d'un lot réutilisable (Vue cuve & Stock complet)
+        function createLotCardHTML(lot, showCanisterBadge = false) {
+            const isLow = lot.qty > 0 && lot.qty <= 2;
+            const isEmpty = lot.qty === 0;
+            const firstField = indexFields[0];
+            const badgeVal = firstField && lot.indexes && lot.indexes[firstField.key] ? `${firstField.short || firstField.label} ${lot.indexes[firstField.key]}` : '';
+            return `
+                <div class="bg-slate-50/80 hover:bg-white rounded-2xl p-3 sm:p-4 border ${isLow ? 'border-amber-300 bg-amber-50/30' : 'border-slate-200'} shadow-sm transition flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <!-- Infos Taureau -->
+                    <div class="flex-1 min-w-0">
+                        <div class="flex flex-wrap items-center gap-2">
+                            ${showCanisterBadge ? `<span class="bg-navy-900 text-white text-xs font-bold px-2 py-0.5 rounded-lg">C${lot.canister}</span>` : ''}
+                            <h4 class="font-extrabold text-navy-900 text-base truncate">${lot.name}</h4>
+                            <span class="text-[11px] font-bold px-2 py-0.5 rounded-full border ${getTypeBadge(lot.type)}">${lot.type}</span>
+                            ${badgeVal ? `<span class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200">${escapeHtml(badgeVal)}</span>` : ''}
+                            ${isLow ? `<span class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-700 border border-amber-300 flex items-center gap-1"><i data-lucide="alert-triangle" class="w-3 h-3"></i> Stock bas</span>` : ''}
+                            ${isEmpty ? `<span class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-red-100 text-red-700 border border-red-200">Épuisé</span>` : ''}
+                        </div>
+                        <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500 mt-1">
+                            ${lot.breed ? `<span class="font-medium text-slate-700">${escapeHtml(lot.breed)}</span>` : ''}
+                            ${(lot.sire || lot.mgs) ? `<span class="font-semibold text-navy-800">${escapeHtml(lot.sire || '?')} × ${escapeHtml(lot.mgs || '?')}</span>` : ''}
+                            ${lot.code ? `<span>${escapeHtml(lot.code)}</span>` : ''}
+                            ${showCanisterBadge ? `<span class="text-slate-600">• ${escapeHtml(lot.gobet)}</span>` : ''}
+                            ${lot.notes ? `<span class="italic text-slate-500">• ${escapeHtml(lot.notes)}</span>` : ''}
+                        </div>
+                    </div>
+
+                    <!-- Compteur & Actions Tactiles -->
+                    <div class="flex items-center justify-between sm:justify-end gap-2 pt-2 sm:pt-0 border-t sm:border-t-0 border-slate-200/70">
+                        <div class="flex items-center bg-white rounded-xl border border-slate-200 p-1 shadow-sm">
+                            <button onclick="quickAdjust('${lot.id}', -1)" ${lot.qty <= 0 ? 'disabled' : ''} class="w-10 h-10 rounded-lg bg-slate-100 hover:bg-red-100 hover:text-red-600 active:scale-95 disabled:opacity-30 font-extrabold text-lg flex items-center justify-center transition" title="Sortie rapide -1">
+                                -1
+                            </button>
+                            <span class="w-11 text-center font-extrabold text-lg ${isLow ? 'text-amber-600' : 'text-navy-900'}">${lot.qty}</span>
+                            <button onclick="quickAdjust('${lot.id}', 1)" class="w-10 h-10 rounded-lg bg-slate-100 hover:bg-emerald-100 hover:text-emerald-600 active:scale-95 font-extrabold text-lg flex items-center justify-center transition" title="Ajout rapide +1">
+                                +1
+                            </button>
+                        </div>
+
+                        <div class="flex items-center gap-1">
+                            <a href="${getLactanetURL(lot)}" target="_blank" rel="noopener noreferrer" class="w-10 h-10 rounded-xl bg-sky-50 hover:bg-sky-100 text-sky-700 border border-sky-200 flex items-center justify-center transition" title="Rechercher sur Lactanet">
+                                <i data-lucide="external-link" class="w-4 h-4"></i>
+                            </a>
+                            <button onclick="openOutModal('${lot.id}')" ${lot.qty <= 0 ? 'disabled' : ''} class="h-10 px-3 rounded-xl bg-amber-500 hover:bg-amber-600 disabled:opacity-30 text-white text-xs font-bold flex items-center gap-1 shadow-sm transition" title="Sortie avec N° vache">
+                                <i data-lucide="arrow-up-right" class="w-4 h-4"></i>
+                                <span class="hidden sm:inline">IA / Sortie</span>
+                            </button>
+                            <button onclick="openEditModal('${lot.id}')" class="w-10 h-10 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 flex items-center justify-center transition" title="Modifier">
+                                <i data-lucide="pencil" class="w-4 h-4"></i>
+                            </button>
+                            <button onclick="deleteLot('${lot.id}')" class="w-10 h-10 rounded-xl bg-red-50 hover:bg-red-100 text-red-600 border border-red-200 flex items-center justify-center transition" title="Supprimer définitivement">
+                                <i data-lucide="trash-2" class="w-4 h-4"></i>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+
+        // --- VUE 2 : STOCK COMPLET & FILTRES ---
+        function renderStock() {
+            const search = (document.getElementById('search-input')?.value || '').toLowerCase();
+            const canister = document.getElementById('filter-canister')?.value || 'all';
+            const type = document.getElementById('filter-type')?.value || 'all';
+            const onlyLow = document.getElementById('filter-low-stock')?.checked || false;
+
+            const filtered = lots.filter(l => {
+                const matchSearch = l.name.toLowerCase().includes(search) ||
+                                    (l.code || '').toLowerCase().includes(search) ||
+                                    (l.sire || '').toLowerCase().includes(search) ||
+                                    (l.mgs || '').toLowerCase().includes(search) ||
+                                    (l.notes || '').toLowerCase().includes(search) ||
+                                    (l.gobet || '').toLowerCase().includes(search);
+                const matchCanister = canister === 'all' || String(l.canister) === canister;
+                const matchType = type === 'all' || l.type === type;
+                const matchLow = !onlyLow || (l.qty > 0 && l.qty <= 2);
+                return matchSearch && matchCanister && matchType && matchLow;
+            }).sort((a, b) => a.canister - b.canister || a.name.localeCompare(b.name));
+
+            const container = document.getElementById('stock-list-container');
+            if (filtered.length === 0) {
+                container.innerHTML = `
+                    <div class="bg-white rounded-2xl p-10 text-center text-slate-400 border border-slate-200">
+                        <i data-lucide="search-x" class="w-10 h-10 mx-auto mb-2 opacity-40"></i>
+                        <p class="font-medium text-slate-600">Aucun lot ne correspond à vos critères.</p>
+                    </div>
+                `;
+                lucide.createIcons();
+                return;
+            }
+
+            container.innerHTML = filtered.map(lot => createLotCardHTML(lot, true)).join('');
+            lucide.createIcons();
+        }
+
+        function resetFilters() {
+            document.getElementById('search-input').value = '';
+            document.getElementById('filter-canister').value = 'all';
+            document.getElementById('filter-type').value = 'all';
+            document.getElementById('filter-low-stock').checked = false;
+            renderStock();
+        }
+
+        // --- VUE 3 : INDEX CANADIENS (CRITÈRES PERSONNALISABLES) ---
+        function parseNum(val) {
+            if (!val) return -999999;
+            const n = parseFloat(String(val).replace(',', '.').replace(/[^\d.-]/g, ''));
+            return isNaN(n) ? -999999 : n;
+        }
+
+        function renderSortIndexesSelect() {
+            const select = document.getElementById('sort-indexes');
+            if (!select) return;
+            const prev = select.value || 'name';
+            select.innerHTML = `<option value="name">Trier par Nom</option>` +
+                indexFields.map(f => `<option value="${escapeAttr(f.key)}">Trier par ${escapeHtml(f.short || f.label)} (décr.)</option>`).join('');
+            if ([...select.options].some(o => o.value === prev)) {
+                select.value = prev;
+            }
+        }
+
+        function renderIndexes() {
+            const container = document.getElementById('indexes-list-container');
+            if (!container) return;
+
+            const sortBy = document.getElementById('sort-indexes')?.value || 'name';
+            const sorted = [...lots].sort((a, b) => {
+                if (sortBy === 'name') return a.name.localeCompare(b.name);
+                const ia = a.indexes || {};
+                const ib = b.indexes || {};
+                return parseNum(ib[sortBy]) - parseNum(ia[sortBy]);
+            });
+
+            if (sorted.length === 0) {
+                container.innerHTML = `<div class="col-span-full bg-white rounded-2xl p-10 text-center text-slate-400 border border-slate-200">Aucun taureau dans la cuve.</div>`;
+                return;
+            }
+
+            container.innerHTML = sorted.map(lot => {
+                const idx = lot.indexes || {};
+                const filledFields = indexFields.filter(f => idx[f.key] !== undefined && String(idx[f.key]).trim() !== '');
+                const topFields = filledFields.slice(0, 5);
+                const moreFields = filledFields.slice(5);
+
+                return `
+                    <div class="bg-white rounded-2xl p-4 sm:p-5 shadow-sm border border-slate-200 flex flex-col justify-between gap-3">
+                        <div class="flex items-start justify-between gap-2">
+                            <div>
+                                <div class="flex items-center gap-2 flex-wrap">
+                                    <span class="bg-navy-900 text-white text-xs font-bold px-2 py-0.5 rounded-lg">C${lot.canister}</span>
+                                    <h3 class="font-extrabold text-navy-900 text-base">${escapeHtml(lot.name)}</h3>
+                                    <span class="text-xs font-medium text-slate-500">(${lot.qty} d.)</span>
+                                </div>
+                                <p class="text-xs text-slate-500 mt-0.5">${escapeHtml(lot.breed || '')} ${(lot.sire || lot.mgs) ? '• <strong>' + escapeHtml(lot.sire || '?') + ' × ' + escapeHtml(lot.mgs || '?') + '</strong>' : ''} ${lot.code ? '• ' + escapeHtml(lot.code) : ''} ${idx.evalDate ? '• Éval. ' + escapeHtml(idx.evalDate) : ''}</p>
+                            </div>
+                            <div class="flex items-center gap-1.5 shrink-0">
+                                <a href="${getLactanetURL(lot)}" target="_blank" rel="noopener noreferrer" class="bg-sky-50 hover:bg-sky-100 text-sky-700 border border-sky-200 text-xs font-bold px-2.5 py-1.5 rounded-lg flex items-center gap-1 transition" title="Ouvrir sur Lactanet">
+                                    <i data-lucide="external-link" class="w-3.5 h-3.5"></i>
+                                    Lactanet
+                                </a>
+                                <button onclick="openIndexModal('${lot.id}')" class="bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold px-2.5 py-1.5 rounded-lg flex items-center gap-1 transition">
+                                    <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
+                                    Éditer
+                                </button>
+                            </div>
+                        </div>
+
+                        ${filledFields.length > 0 ? `
+                            <div class="grid grid-cols-3 sm:grid-cols-5 gap-2 text-center bg-slate-50 p-2.5 rounded-xl border border-slate-100 text-xs">
+                                ${topFields.map(f => {
+                                    const valColor = f.highlight === 'emerald' ? 'text-emerald-700 font-extrabold' : (f.highlight === 'sky' ? 'text-sky-700 font-extrabold' : 'text-navy-900 font-bold');
+                                    return `<div><span class="block text-[10px] text-slate-500 font-semibold truncate" title="${escapeAttr(f.label)}">${escapeHtml(f.short || f.label)}</span><span class="${valColor}">${escapeHtml(idx[f.key])}</span></div>`;
+                                }).join('')}
+                            </div>
+                            ${(moreFields.length > 0 || idx.note) ? `
+                                <div class="flex flex-wrap gap-x-3 gap-y-1 text-xs text-slate-600 px-1">
+                                    ${moreFields.map(f => `<span><strong>${escapeHtml(f.short || f.label)}</strong> ${escapeHtml(idx[f.key])}</span>`).join('')}
+                                    ${idx.note ? `<span class="italic text-slate-500">• ${escapeHtml(idx.note)}</span>` : ''}
+                                </div>
+                            ` : ''}
+                        ` : `
+                            <p class="text-xs text-slate-400 italic bg-slate-50 rounded-xl p-3 text-center">Aucun index enregistré pour ce taureau. Cliquez sur « Lactanet » ou « Éditer ».</p>
+                        `}
+                    </div>
+                `;
+            }).join('');
+
+            lucide.createIcons();
+        }
+
+        function renderIndexModalFields(lot) {
+            const container = document.getElementById('idx-dynamic-fields');
+            const idx = (lot && lot.indexes) || {};
+            container.innerHTML = indexFields.map(f => `
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 uppercase mb-1 truncate" title="${escapeAttr(f.label)}">${escapeHtml(f.label)}</label>
+                    <input type="text" data-index-key="${escapeAttr(f.key)}" value="${escapeAttr(idx[f.key] || '')}" placeholder="${escapeAttr(f.placeholder || '')}" class="idx-field-input w-full px-3 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-emerald-500 text-sm ${f.highlight ? 'font-bold' : ''}">
+                </div>
+            `).join('');
+        }
+
+        function openIndexModal(lotId) {
+            const lot = lots.find(l => l.id === lotId);
+            if (!lot) return;
+            const idx = lot.indexes || {};
+            document.getElementById('idx-lot-id').value = lot.id;
+            document.getElementById('idx-bull-name').textContent = lot.name;
+            document.getElementById('idx-bull-code').textContent = `${lot.breed || ''} ${lot.code ? '• ' + lot.code : ''}`;
+            document.getElementById('idx-lactanet-link').href = getLactanetURL(lot);
+            renderIndexModalFields(lot);
+            document.getElementById('idx-date').value = idx.evalDate || '';
+            document.getElementById('idx-note').value = idx.note || '';
+            document.getElementById('modal-index').classList.remove('hidden');
+            lucide.createIcons();
+        }
+
+        function handleSaveIndex(e) {
+            e.preventDefault();
+            const lotId = document.getElementById('idx-lot-id').value;
+            const lot = lots.find(l => l.id === lotId);
+            if (!lot) return;
+
+            const newIndexes = { ...(lot.indexes || {}) };
+            document.querySelectorAll('#idx-dynamic-fields .idx-field-input').forEach(input => {
+                const key = input.getAttribute('data-index-key');
+                newIndexes[key] = input.value.trim();
+            });
+            newIndexes.evalDate = document.getElementById('idx-date').value.trim();
+            newIndexes.note = document.getElementById('idx-note').value.trim();
+            lot.indexes = newIndexes;
+
+            closeModal('modal-index');
+            saveData();
+            renderAll();
+            showToast(`Index enregistrés pour ${lot.name}`);
+        }
+
+        // --- GESTION DES CRITÈRES D'INDEX PERSONNALISÉS ---
+        function openIndexFieldsModal(fromEditModal = false) {
+            returnToIndexModal = fromEditModal;
+            renderIndexFieldsManager();
+            document.getElementById('modal-index-fields').classList.remove('hidden');
+            lucide.createIcons();
+        }
+
+        function closeIndexFieldsModal() {
+            closeModal('modal-index-fields');
+            saveData();
+            renderAll();
+            if (returnToIndexModal) {
+                const lotId = document.getElementById('idx-lot-id').value;
+                const lot = lots.find(l => l.id === lotId);
+                if (lot) {
+                    renderIndexModalFields(lot);
+                }
+                returnToIndexModal = false;
+            }
+        }
+
+        function renderIndexFieldsManager() {
+            const container = document.getElementById('index-fields-manager-list');
+            document.getElementById('fields-count').textContent = indexFields.length;
+
+            if (indexFields.length === 0) {
+                container.innerHTML = `<p class="text-xs text-slate-400 italic text-center py-4">Aucun critère défini.</p>`;
+                return;
+            }
+
+            container.innerHTML = indexFields.map((f, i) => `
+                <div class="flex items-center gap-2 bg-slate-50 border border-slate-200 rounded-xl p-2.5">
+                    <div class="flex flex-col gap-0.5 shrink-0">
+                        <button type="button" onclick="moveIndexField(${i}, -1)" ${i === 0 ? 'disabled' : ''} class="text-slate-400 hover:text-navy-900 disabled:opacity-20 leading-none p-0.5" title="Monter">
+                            <i data-lucide="chevron-up" class="w-4 h-4"></i>
+                        </button>
+                        <button type="button" onclick="moveIndexField(${i}, 1)" ${i === indexFields.length - 1 ? 'disabled' : ''} class="text-slate-400 hover:text-navy-900 disabled:opacity-20 leading-none p-0.5" title="Descendre">
+                            <i data-lucide="chevron-down" class="w-4 h-4"></i>
+                        </button>
+                    </div>
+                    <div class="flex-1 grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        <input type="text" value="${escapeAttr(f.label)}" onchange="renameIndexField(${i}, 'label', this.value)" class="px-2.5 py-1.5 bg-white border border-slate-200 rounded-lg text-xs font-bold text-navy-900 focus:ring-2 focus:ring-emerald-500 focus:outline-none" title="Nom complet du critère">
+                        <input type="text" value="${escapeAttr(f.short || '')}" onchange="renameIndexField(${i}, 'short', this.value)" placeholder="Abrégé carte" class="px-2.5 py-1.5 bg-white border border-slate-200 rounded-lg text-xs text-slate-600 focus:ring-2 focus:ring-emerald-500 focus:outline-none" title="Nom court affiché sur la carte">
+                    </div>
+                    <button type="button" onclick="deleteIndexField(${i})" class="w-8 h-8 rounded-lg bg-red-50 hover:bg-red-100 text-red-600 border border-red-200 flex items-center justify-center shrink-0 transition" title="Supprimer ce critère">
+                        <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                    </button>
+                </div>
+            `).join('');
+
+            lucide.createIcons();
+        }
+
+        function slugifyKey(label) {
+            return label
+                .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+                .toLowerCase()
+                .replace(/[^a-z0-9]+/g, '_')
+                .replace(/^_+|_+$/g, '') || ('critere_' + Date.now());
+        }
+
+        function handleAddIndexField(e) {
+            e.preventDefault();
+            const label = document.getElementById('new-field-label').value.trim();
+            const short = document.getElementById('new-field-short').value.trim() || label;
+            const placeholder = document.getElementById('new-field-placeholder').value.trim();
+            if (!label) return;
+
+            let key = slugifyKey(label);
+            if (indexFields.some(f => f.key === key)) {
+                key = `${key}_${Date.now().toString(36).slice(-3)}`;
+            }
+
+            indexFields.push({ key, label, short, placeholder, highlight: '' });
+            document.getElementById('new-field-label').value = '';
+            document.getElementById('new-field-short').value = '';
+            document.getElementById('new-field-placeholder').value = '';
+
+            saveData();
+            renderIndexFieldsManager();
+            showToast(`Critère « ${label} » ajouté`);
+        }
+
+        function renameIndexField(idx, prop, value) {
+            const v = value.trim();
+            if (!v || !indexFields[idx]) return;
+            indexFields[idx][prop] = v;
+            saveData();
+        }
+
+        function moveIndexField(idx, dir) {
+            const target = idx + dir;
+            if (target < 0 || target >= indexFields.length) return;
+            const tmp = indexFields[idx];
+            indexFields[idx] = indexFields[target];
+            indexFields[target] = tmp;
+            saveData();
+            renderIndexFieldsManager();
+        }
+
+        function deleteIndexField(idx) {
+            const field = indexFields[idx];
+            if (!field) return;
+            indexFields.splice(idx, 1);
+            saveData();
+            renderIndexFieldsManager();
+            showToast(`Critère « ${field.label} » retiré`);
+        }
+
+        function resetDefaultIndexFields() {
+            openConfirm(
+                'Rétablir les critères par défaut ?',
+                'Votre liste de critères reviendra à la configuration de base (LPI, Lait, TB, TP, Conformation, Mam., P&M, CCS, Fert.).',
+                () => {
+                    indexFields = JSON.parse(JSON.stringify(DEFAULT_INDEX_FIELDS));
+                    saveData();
+                    renderIndexFieldsManager();
+                    showToast('Critères par défaut rétablis');
+                }
+            );
+        }
+
+        function openBulkIndexModal() {
+            document.getElementById('bulk-index-textarea').value = '';
+            document.getElementById('modal-bulk-index').classList.remove('hidden');
+        }
+
+        function handleBulkIndexImport() {
+            const raw = document.getElementById('bulk-index-textarea').value.trim();
+            if (!raw) return;
+            try {
+                const items = JSON.parse(raw);
+                const list = Array.isArray(items) ? items : [items];
+                let updated = 0;
+
+                list.forEach(item => {
+                    if (!item.name) return;
+                    const targetName = String(item.name).trim().toUpperCase();
+                    lots.forEach(l => {
+                        if (l.name.toUpperCase() === targetName) {
+                            l.indexes = { ...(l.indexes || {}), ...item };
+                            delete l.indexes.name;
+                            updated++;
+                        }
+                    });
+                });
+
+                closeModal('modal-bulk-index');
+                saveData();
+                renderAll();
+                showToast(`${updated} taureau(x) mis à jour`);
+            } catch (err) {
+                showToast('Format JSON invalide');
+            }
+        }
+
+        // --- VUE 4 : STATISTIQUES & GESTION AUTOMATIQUE DES IA MULTIPLES ---
+        function normalizeCowKey(cowStr) {
+            if (!cowStr) return '';
+            return String(cowStr).trim().toLowerCase().replace(/\s+/g, ' ');
+        }
+
+        function normalizeDateToISO(dateStr) {
+            if (!dateStr) return '';
+            const s = String(dateStr).trim();
+            if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+            const m = s.match(/^(\d{1,2})[\/\-\.](\d{1,2})[\/\-\.](\d{2,4})$/);
+            if (m) {
+                const day = m[1].padStart(2, '0');
+                const month = m[2].padStart(2, '0');
+                let year = m[3];
+                if (year.length === 2) year = '20' + year;
+                return `${year}-${month}-${day}`;
+            }
+            return s;
+        }
+
+        function setIAStatus(historyId, newStatus) {
+            const target = history.find(h => h.id === historyId);
+            if (!target || target.action !== 'OUT') return;
+
+            target.status = newStatus;
+            let autoNegCount = 0;
+
+            if (newStatus === 'pos' && target.cow && target.cow.trim() !== '') {
+                const cowKey = normalizeCowKey(target.cow);
+                const cowNum = cowKey.split(/[\s\-]/)[0];
+                history.forEach(h => {
+                    if (h.id !== target.id && h.action === 'OUT' && h.cow && h.cow.trim() !== '') {
+                        const hKey = normalizeCowKey(h.cow);
+                        const hNum = hKey.split(/[\s\-]/)[0];
+                        const sameCow = (hKey === cowKey) || (cowNum.length >= 2 && hNum === cowNum);
+                        if (sameCow && h.date < target.date && (h.status === 'pending' || !h.status)) {
+                            h.status = 'neg';
+                            autoNegCount++;
+                        }
+                    }
+                });
+            }
+
+            saveData();
+            renderAll();
+            if (autoNegCount > 0) {
+                showToast(`Geste (+) validée • ${autoNegCount} IA antérieure(s) passée(s) en Vide (-)`);
+            } else {
+                showToast('Statut IA mis à jour');
+            }
+        }
+
+        function importGestationCSV(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+
+            const reader = new FileReader();
+            reader.onload = e => {
+                try {
+                    const text = e.target.result.replace(/^\uFEFF/, '');
+                    const lines = text.split(/\r?\n/).map(l => l.trim()).filter(l => l.length > 0);
+                    if (lines.length === 0) {
+                        showToast('Fichier CSV vide');
+                        return;
+                    }
+
+                    const firstLine = lines[0];
+                    const sep = firstLine.includes(';') ? ';' : (firstLine.includes('\t') ? '\t' : ',');
+
+                    const firstCols = firstLine.split(sep).map(c => c.replace(/^"|"$/g, '').trim().toLowerCase());
+                    let startIdx = 0;
+                    let colCow = 0, colDate = 1, colRes = 2;
+
+                    const looksLikeHeader = firstCols.some(c =>
+                        c.includes('vache') || c.includes('num') || c.includes('date') ||
+                        c.includes('res') || c.includes('diag') || c.includes('statut') || c.includes('etat')
+                    );
+
+                    if (looksLikeHeader) {
+                        startIdx = 1;
+                        firstCols.forEach((c, i) => {
+                            if (c.includes('vache') || c.includes('animal') || c.includes('nom') || c.includes('num')) colCow = i;
+                            else if (c.includes('date')) colDate = i;
+                            else if (c.includes('res') || c.includes('diag') || c.includes('statut') || c.includes('gest') || c.includes('etat')) colRes = i;
+                        });
+                    }
+
+                    let matchedCount = 0;
+                    let autoNegTotal = 0;
+
+                    for (let i = startIdx; i < lines.length; i++) {
+                        const cols = lines[i].split(sep).map(c => c.replace(/^"|"$/g, '').trim());
+                        if (cols.length < 3) continue;
+
+                        const rawCow = cols[colCow] || '';
+                        const rawDate = cols[colDate] || '';
+                        const rawRes = (cols[colRes] || '').toLowerCase();
+
+                        const isoDate = normalizeDateToISO(rawDate);
+                        const cowKey = normalizeCowKey(rawCow);
+                        const cowNum = cowKey.split(/[\s\-]/)[0];
+
+                        let status = '';
+                        if (['+', 'geste', 'gestante', 'pleine', 'pos', 'positif', 'oui', '1'].some(k => rawRes === k || rawRes.startsWith('gest') || rawRes.startsWith('plein'))) {
+                            status = 'pos';
+                        } else if (['-', 'vide', 'neg', 'négatif', 'negatif', 'non', '0'].some(k => rawRes === k || rawRes.startsWith('vide'))) {
+                            status = 'neg';
+                        }
+
+                        if (!cowKey || !isoDate || !status) continue;
+
+                        const match = history.find(h => {
+                            if (h.action !== 'OUT' || !h.cow) return false;
+                            const hKey = normalizeCowKey(h.cow);
+                            const hNum = hKey.split(/[\s\-]/)[0];
+                            const sameCow = (hKey === cowKey) || (cowNum.length >= 2 && hNum === cowNum);
+                            return sameCow && h.date === isoDate;
+                        });
+
+                        if (match) {
+                            match.status = status;
+                            matchedCount++;
+
+                            if (status === 'pos') {
+                                history.forEach(h => {
+                                    if (h.id !== match.id && h.action === 'OUT' && h.cow) {
+                                        const hKey = normalizeCowKey(h.cow);
+                                        const hNum = hKey.split(/[\s\-]/)[0];
+                                        const sameCow = (hKey === cowKey) || (cowNum.length >= 2 && hNum === cowNum);
+                                        if (sameCow && h.date < match.date && (h.status === 'pending' || !h.status)) {
+                                            h.status = 'neg';
+                                            autoNegTotal++;
+                                        }
+                                    }
+                                });
+                            }
+                        }
+                    }
+
+                    saveData();
+                    renderAll();
+                    if (matchedCount > 0) {
+                        showToast(`Import CSV réussi : ${matchedCount} IA mise(s) à jour, ${autoNegTotal} antérieure(s) en Vide (-)`);
+                    } else {
+                        showToast('Aucune IA correspondante trouvée (vérifiez Vache + Date)');
+                    }
+                } catch (err) {
+                    showToast('Erreur de lecture du CSV');
+                }
+            };
+            reader.readAsText(file, 'UTF-8');
+            event.target.value = '';
+        }
+
+        function downloadSampleCSV() {
+            const sample = '\uFEFFVache;Date IA;Résultat\n4125 - Reine;28/12/2026;+\n3890 - Belle;20/12/2026;-\n';
+            const blob = new Blob([sample], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = 'modele_diagnostic_gestation_repropro.csv';
+            a.click();
+            URL.revokeObjectURL(url);
+            showToast('Modèle CSV téléchargé');
+        }
+
+        function renderStats() {
+            const tbody = document.getElementById('stats-table-body');
+            if (!tbody) return;
+
+            const filterType = document.getElementById('stats-filter-type')?.value || 'all';
+            const iaMoves = history.filter(h => {
+                if (h.action !== 'OUT') return false;
+                if (h.note === 'Taureau supprimé du stock' || h.note === 'Ajustement rapide (-1)' || h.isAdjustment) return false;
+                if (filterType !== 'all') {
+                    const lot = lots.find(l => l.id === h.lotId || l.name === h.bullName);
+                    const bType = h.bullType || (lot ? lot.type : '');
+                    if (bType !== filterType) return false;
+                }
+                return true;
+            });
+
+            let totalIA = 0, totalPos = 0, totalNeg = 0, totalPending = 0;
+            const byBull = {};
+
+            iaMoves.forEach(h => {
+                const qty = Number(h.qty) || 1;
+                const st = h.status || 'pending';
+                totalIA += qty;
+                if (st === 'pos') totalPos += qty;
+                else if (st === 'neg') totalNeg += qty;
+                else totalPending += qty;
+
+                const name = h.bullName || 'Inconnu';
+                const lot = lots.find(l => l.id === h.lotId || l.name === name);
+                const bType = h.bullType || (lot ? lot.type : '');
+                if (!byBull[name]) byBull[name] = { name, type: bType, total: 0, pos: 0, neg: 0, pending: 0 };
+                byBull[name].total += qty;
+                if (st === 'pos') byBull[name].pos += qty;
+                else if (st === 'neg') byBull[name].neg += qty;
+                else byBull[name].pending += qty;
+            });
+
+            const checkedGlobal = totalPos + totalNeg;
+            document.getElementById('stat-total-ia').textContent = totalIA;
+            document.getElementById('stat-total-pos').textContent = totalPos;
+            document.getElementById('stat-total-neg').innerHTML = `${totalNeg} <span class="text-sm font-normal text-slate-400">/ ${totalPending}</span>`;
+            document.getElementById('stat-global-rate').textContent = checkedGlobal > 0 ? `${Math.round((totalPos / checkedGlobal) * 100)}%` : '—';
+
+            const rows = Object.values(byBull).sort((a, b) => b.total - a.total || a.name.localeCompare(b.name));
+            if (rows.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="8" class="px-4 py-8 text-center text-slate-400 text-sm">Aucune sortie d'IA enregistrée pour ce filtre.</td></tr>`;
+                return;
+            }
+
+            tbody.innerHTML = rows.map(b => {
+                const checked = b.pos + b.neg;
+                const rate = checked > 0 ? Math.round((b.pos / checked) * 100) : null;
+                const dosesPerGest = b.pos > 0 ? (checked / b.pos).toFixed(2).replace('.', ',') : '—';
+                const rateClass = rate === null ? 'text-slate-400' : (rate >= 50 ? 'text-emerald-600' : (rate >= 35 ? 'text-amber-600' : 'text-red-600'));
+                return `
+                    <tr class="hover:bg-slate-50 transition">
+                        <td class="px-4 py-3 font-extrabold text-navy-900">${escapeHtml(b.name)}</td>
+                        <td class="px-4 py-3 text-center"><span class="text-[11px] font-bold px-2 py-0.5 rounded-full border ${getTypeBadge(b.type)}">${escapeHtml(b.type || '—')}</span></td>
+                        <td class="px-4 py-3 text-center font-semibold">${b.total}</td>
+                        <td class="px-4 py-3 text-center font-bold text-emerald-600">${b.pos}</td>
+                        <td class="px-4 py-3 text-center font-semibold text-red-500">${b.neg}</td>
+                        <td class="px-4 py-3 text-center text-slate-500">${b.pending}</td>
+                        <td class="px-4 py-3 text-center font-extrabold ${rateClass}">${rate !== null ? rate + ' %' : '—'}</td>
+                        <td class="px-4 py-3 text-center font-semibold text-slate-700">${dosesPerGest}</td>
+                    </tr>
+                `;
+            }).join('');
+        }
+
+        // --- VUE 5 : HISTORIQUE ---
+        function renderHistory() {
+            const container = document.getElementById('history-list-container');
+            const filterTxt = (document.getElementById('history-filter')?.value || '').toLowerCase().trim();
+
+            const list = history.filter(h => {
+                if (!filterTxt) return true;
+                return (h.bullName || '').toLowerCase().includes(filterTxt) ||
+                       (h.cow || '').toLowerCase().includes(filterTxt) ||
+                       (h.date || '').includes(filterTxt);
+            });
+
+            document.getElementById('history-count').textContent = `${list.length} mouvement${list.length > 1 ? 's' : ''}`;
+
+            if (list.length === 0) {
+                container.innerHTML = `<div class="p-8 text-center text-slate-400 text-sm">Aucun mouvement enregistré pour le moment.</div>`;
+                return;
+            }
+
+            container.innerHTML = list.map(h => {
+                const isIn = h.action === 'IN';
+                const st = h.status || 'pending';
+                const showIAStatus = !isIn && h.note !== 'Taureau supprimé du stock' && !h.isAdjustment && h.note !== 'Ajustement rapide (-1)';
+                return `
+                    <div class="p-4 hover:bg-slate-50 flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition">
+                        <div class="flex items-start gap-3">
+                            <div class="w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${isIn ? 'bg-emerald-100 text-emerald-600' : 'bg-amber-100 text-amber-600'}">
+                                <i data-lucide="${isIn ? 'arrow-down-left' : 'arrow-up-right'}" class="w-5 h-5"></i>
+                            </div>
+                            <div>
+                                <p class="text-sm font-bold text-navy-900">
+                                    ${isIn ? 'Entrée' : 'Sortie'} : <span class="${isIn ? 'text-emerald-600' : 'text-amber-600'}">${isIn ? '+' : '-'}${h.qty}</span> • ${escapeHtml(h.bullName)}
+                                    <span class="text-xs font-normal text-slate-500 ml-1">(C${h.canister})</span>
+                                </p>
+                                <div class="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-500 mt-0.5">
+                                    <span class="font-medium">${formatDateFR(h.date)}</span>
+                                    ${h.cow ? `<span class="bg-slate-100 text-slate-700 font-semibold px-1.5 py-0.5 rounded">Vache : ${escapeHtml(h.cow)}</span>` : ''}
+                                    ${h.note ? `<span class="italic">${escapeHtml(h.note)}</span>` : ''}
+                                </div>
+                            </div>
+                        </div>
+                        <div class="flex items-center gap-2 self-end sm:self-center shrink-0">
+                            ${showIAStatus ? `
+                                <select onchange="setIAStatus('${h.id}', this.value)" class="text-xs font-bold px-2.5 py-1.5 rounded-lg border focus:outline-none ${st === 'pos' ? 'bg-emerald-50 border-emerald-300 text-emerald-700' : (st === 'neg' ? 'bg-red-50 border-red-300 text-red-700' : 'bg-slate-50 border-slate-300 text-slate-600')}">
+                                    <option value="pending" ${st === 'pending' ? 'selected' : ''}>⏳ En attente</option>
+                                    <option value="pos" ${st === 'pos' ? 'selected' : ''}>✅ Geste (+)</option>
+                                    <option value="neg" ${st === 'neg' ? 'selected' : ''}>❌ Vide (-)</option>
+                                </select>
+                            ` : ''}
+                            <button onclick="undoHistory('${h.id}')" class="text-xs font-semibold text-red-500 hover:bg-red-50 px-2.5 py-1.5 rounded-lg transition" title="Annuler et supprimer">
+                                Annuler
+                            </button>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+            lucide.createIcons();
+        }
+
+        function addHistoryEntry(action, lot, qty, date, cow = '', note = '', isAdjustment = false) {
+            history.unshift({
+                id: 'h_' + Date.now() + Math.random().toString(36).slice(2, 6),
+                date: date || new Date().toISOString().split('T')[0],
+                action,
+                lotId: lot.id,
+                bullName: lot.name,
+                bullType: lot.type || '',
+                canister: lot.canister,
+                qty: Number(qty),
+                cow,
+                note,
+                ...(action === 'OUT' ? { status: 'pending', isAdjustment: Boolean(isAdjustment) } : {})
+            });
+        }
+
+        function undoHistory(historyId) {
+            const item = history.find(h => h.id === historyId);
+            if (!item) return;
+
+            openConfirm(
+                'Annuler ce mouvement ?',
+                `L'opération (${item.action === 'IN' ? '+' : '-'}${item.qty} ${item.bullName}) sera supprimée et le stock sera réajusté si le lot existe encore.`,
+                () => {
+                    const lot = lots.find(l => l.id === item.lotId);
+                    if (lot) {
+                        if (item.action === 'OUT') lot.qty += item.qty;
+                        else lot.qty = Math.max(0, lot.qty - item.qty);
+                    }
+                    history = history.filter(h => h.id !== historyId);
+                    saveData();
+                    renderAll();
+                    showToast('Mouvement annulé');
+                }
+            );
+        }
+
+        // --- SUPPRESSION D'UN TAUREAU DU LISTING ET DE LA CUVE ---
+        function deleteLot(lotId) {
+            const lot = lots.find(l => l.id === lotId);
+            if (!lot) return;
+
+            openConfirm(
+                `Supprimer ${lot.name} ?`,
+                `Ce taureau (Canister ${lot.canister} • ${lot.qty} dose${lot.qty > 1 ? 's' : ''}) sera définitivement supprimé de la cuve et du stock.`,
+                () => {
+                    lots = lots.filter(l => l.id !== lotId);
+                    addHistoryEntry('OUT', lot, lot.qty, new Date().toISOString().split('T')[0], '', 'Taureau supprimé du stock');
+                    saveData();
+                    renderAll();
+                    showToast(`${lot.name} supprimé du stock`);
+                }
+            );
+        }
+
+        // --- ACTIONS RAPIDES (-1 / +1) ---
+        function quickAdjust(lotId, delta) {
+            const lot = lots.find(l => l.id === lotId);
+            if (!lot) return;
+            if (lot.qty + delta < 0) return;
+
+            lot.qty += delta;
+            addHistoryEntry(delta > 0 ? 'IN' : 'OUT', lot, Math.abs(delta), new Date().toISOString().split('T')[0], '', delta > 0 ? 'Ajustement rapide (+1)' : 'Ajustement rapide (-1)', delta < 0 ? true : false);
+            saveData();
+            renderAll();
+            showToast(delta > 0 ? `+1 dose ajoutée (${lot.name})` : `-1 dose sortie (${lot.name})`);
+        }
+
+        // --- MODALES AJOUT / MODIFICATION ---
+        function openAddModal() {
+            document.getElementById('modal-add-title').textContent = 'Entrée de doses';
+            document.getElementById('form-add-lot').reset();
+            document.getElementById('lot-id').value = '';
+            document.getElementById('lot-date').value = new Date().toISOString().split('T')[0];
+            document.getElementById('lot-canister').value = selectedCanister;
+            document.getElementById('modal-add').classList.remove('hidden');
+        }
+
+        function openAddModalWithCanister() {
+            openAddModal();
+            document.getElementById('lot-canister').value = selectedCanister;
+        }
+
+        function openEditModal(lotId) {
+            const lot = lots.find(l => l.id === lotId);
+            if (!lot) return;
+            document.getElementById('modal-add-title').textContent = 'Modifier le lot';
+            document.getElementById('lot-id').value = lot.id;
+            document.getElementById('lot-name').value = lot.name;
+            document.getElementById('lot-code').value = lot.code || '';
+            document.getElementById('lot-sire').value = lot.sire || '';
+            document.getElementById('lot-mgs').value = lot.mgs || '';
+            document.getElementById('lot-breed').value = lot.breed || '';
+            document.getElementById('lot-type').value = lot.type;
+            document.getElementById('lot-canister').value = lot.canister;
+            document.getElementById('lot-gobet').value = lot.gobet || '';
+            document.getElementById('lot-qty').value = lot.qty;
+            document.getElementById('lot-date').value = lot.date || '';
+            document.getElementById('lot-notes').value = lot.notes || '';
+            document.getElementById('modal-add').classList.remove('hidden');
+        }
+
+        function handleSaveLot(e) {
+            e.preventDefault();
+            const id = document.getElementById('lot-id').value;
+            const data = {
+                name: document.getElementById('lot-name').value.trim().toUpperCase(),
+                code: document.getElementById('lot-code').value.trim(),
+                sire: document.getElementById('lot-sire').value.trim().toUpperCase(),
+                mgs: document.getElementById('lot-mgs').value.trim().toUpperCase(),
+                breed: document.getElementById('lot-breed').value.trim(),
+                type: document.getElementById('lot-type').value,
+                canister: Number(document.getElementById('lot-canister').value),
+                gobet: document.getElementById('lot-gobet').value.trim(),
+                qty: Number(document.getElementById('lot-qty').value),
+                date: document.getElementById('lot-date').value,
+                notes: document.getElementById('lot-notes').value.trim()
+            };
+
+            if (id) {
+                const idx = lots.findIndex(l => l.id === id);
+                if (idx !== -1) {
+                    const diff = data.qty - lots[idx].qty;
+                    lots[idx] = { ...lots[idx], ...data };
+                    if (diff !== 0) {
+                        addHistoryEntry(diff > 0 ? 'IN' : 'OUT', lots[idx], Math.abs(diff), data.date, '', 'Correction manuelle du lot');
+                    }
+                    showToast('Lot mis à jour');
+                }
+            } else {
+                const newLot = { id: 'l_' + Date.now(), ...data, indexes: {} };
+                lots.push(newLot);
+                if (newLot.qty > 0) {
+                    addHistoryEntry('IN', newLot, newLot.qty, newLot.date, '', 'Entrée de stock');
+                }
+                selectedCanister = newLot.canister;
+                showToast(`Lot ${newLot.name} ajouté au Canister ${newLot.canister}`);
+            }
+
+            closeModal('modal-add');
+            saveData();
+            renderAll();
+        }
+
+        // --- MODALE SORTIE AVEC VACHE ---
+        function openOutModal(lotId) {
+            const lot = lots.find(l => l.id === lotId);
+            if (!lot) return;
+            document.getElementById('out-lot-id').value = lot.id;
+            document.getElementById('out-bull-info').textContent = `${lot.name} (${lot.type})`;
+            document.getElementById('out-bull-loc').textContent = `Canister ${lot.canister} • ${lot.gobet} • Dispo : ${lot.qty} dose(s)`;
+            document.getElementById('out-qty').value = 1;
+            document.getElementById('out-qty').max = lot.qty;
+            document.getElementById('out-date').value = new Date().toISOString().split('T')[0];
+            document.getElementById('out-cow').value = '';
+            document.getElementById('out-note').value = '';
+            document.getElementById('out-is-adjustment').checked = false;
+            populateCowSuggestions();
+            document.getElementById('modal-out').classList.remove('hidden');
+        }
+
+        function handleDetailedOut(e) {
+            e.preventDefault();
+            const lotId = document.getElementById('out-lot-id').value;
+            const qty = Number(document.getElementById('out-qty').value);
+            const date = document.getElementById('out-date').value;
+            const cow = document.getElementById('out-cow').value.trim();
+            const note = document.getElementById('out-note').value.trim();
+            const isAdj = document.getElementById('out-is-adjustment').checked;
+
+            const lot = lots.find(l => l.id === lotId);
+            if (!lot || qty > lot.qty) return;
+
+            lot.qty -= qty;
+            addHistoryEntry('OUT', lot, qty, date, cow, note || (isAdj ? 'Perte / Ajustement' : ''), isAdj);
+            closeModal('modal-out');
+            saveData();
+            renderAll();
+            showToast(`Sortie enregistrée (${lot.name})`);
+        }
+
+        // --- SAUVEGARDES JSON / CSV ---
+        function exportJSON() {
+            const payload = { app: 'CuveIA-6Canisters', exportedAt: new Date().toISOString(), lots, history, indexFields };
+            const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `sauvegarde_cuve_ia_${new Date().toISOString().split('T')[0]}.json`;
+            a.click();
+            URL.revokeObjectURL(url);
+            localStorage.setItem(STORAGE_KEY_LAST_BACKUP, new Date().toISOString());
+            document.getElementById('backup-reminder')?.classList.add('hidden');
+            showToast('Sauvegarde JSON exportée');
+        }
+
+        function importJSON(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = e => {
+                try {
+                    const data = JSON.parse(e.target.result);
+                    if (Array.isArray(data.lots)) {
+                        lots = data.lots;
+                        history = Array.isArray(data.history) ? data.history : [];
+                        history.forEach(h => {
+                            if (h.action === 'OUT' && !h.status) h.status = 'pending';
+                        });
+                        if (Array.isArray(data.indexFields) && data.indexFields.length > 0) {
+                            indexFields = data.indexFields;
+                        }
+                        saveData();
+                        renderAll();
+                        showToast('Sauvegarde importée avec succès !');
+                    } else {
+                        showToast('Format JSON invalide');
+                    }
+                } catch (err) {
+                    showToast('Erreur de lecture du fichier');
+                }
+            };
+            reader.readAsText(file);
+            event.target.value = '';
+        }
+
+        function exportCSV() {
+            const baseHeaders = ['Canister', 'Gobet', 'Taureau', 'Code', 'Père', 'GPM', 'Race', 'Type', 'Quantité', 'Date Entrée'];
+            const idxHeaders = indexFields.map(f => f.label);
+            const headers = [...baseHeaders, ...idxHeaders, 'Date Eval', 'Notes Index', 'Notes'];
+
+            const rows = lots.map(l => {
+                const idx = l.indexes || {};
+                const baseVals = [
+                    `C${l.canister}`, `"${(l.gobet || '').replace(/"/g, '""')}"`, `"${l.name}"`,
+                    `"${l.code || ''}"`, `"${(l.sire || '').replace(/"/g, '""')}"`, `"${(l.mgs || '').replace(/"/g, '""')}"`, `"${l.breed || ''}"`, `"${l.type}"`, l.qty, l.date || ''
+                ];
+                const idxVals = indexFields.map(f => `"${String(idx[f.key] || '').replace(/"/g, '""')}"`);
+                const tailVals = [
+                    `"${String(idx.evalDate || '').replace(/"/g, '""')}"`,
+                    `"${String(idx.note || '').replace(/"/g, '""')}"`,
+                    `"${(l.notes || '').replace(/"/g, '""')}"`
+                ];
+                return [...baseVals, ...idxVals, ...tailVals].join(';');
+            });
+
+            const csvContent = '\uFEFF' + [headers.join(';'), ...rows].join('\n');
+            const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `stock_cuve_ia_${new Date().toISOString().split('T')[0]}.csv`;
+            a.click();
+            URL.revokeObjectURL(url);
+            showToast('Export CSV généré');
+        }
+
+        function openClearConfirm() {
+            openConfirm(
+                'Vider toutes les données ?',
+                'Cette action supprimera tous les lots, l\'historique et les index (y compris les exemples). Pensez à exporter une sauvegarde JSON avant.',
+                () => {
+                    lots = [];
+                    history = [];
+                    saveData();
+                    renderAll();
+                    showToast('Cuve vidée');
+                }
+            );
+        }
+
+        // --- UTILITAIRES MODALES, SECURITE HTML & TOAST ---
+        function closeModal(id) {
+            document.getElementById(id).classList.add('hidden');
+        }
+
+        function openConfirm(title, message, onConfirm) {
+            document.getElementById('confirm-title').textContent = title;
+            document.getElementById('confirm-message').textContent = message;
+            const btn = document.getElementById('confirm-action-btn');
+            btn.onclick = () => {
+                onConfirm();
+                closeModal('modal-confirm');
+            };
+            document.getElementById('modal-confirm').classList.remove('hidden');
+        }
+
+        function escapeHtml(str) {
+            return String(str)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;');
+        }
+
+        function escapeAttr(str) {
+            return String(str)
+                .replace(/&/g, '&amp;')
+                .replace(/"/g, '&quot;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;');
+        }
+
+        let toastTimer;
+        function showToast(msg) {
+            const toast = document.getElementById('toast');
+            document.getElementById('toast-msg').textContent = msg;
+            toast.classList.remove('translate-y-20', 'opacity-0');
+            clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => {
+                toast.classList.add('translate-y-20', 'opacity-0');
+            }, 3000);
+        }
+
+        function formatDateFR(dateStr) {
+            if (!dateStr) return '';
+            const parts = dateStr.split('-');
+            if (parts.length !== 3) return dateStr;
+            return `${parts[2]}/${parts[1]}/${parts[0]}`;
+        }
+    </script>
+</body>
+</html>
